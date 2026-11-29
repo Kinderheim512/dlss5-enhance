@@ -92,17 +92,19 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(config.comfy.ws_url, "ws://127.0.0.1:8188/ws")
         self.assertFalse(config.installed)
 
-    @unittest.skipUnless(os.name == "nt", "Windows path semantics")
     def test_server_command_uses_the_configured_interpreter(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
+            python = base / "tools" / "python.exe"
+            python.parent.mkdir()
+            python.write_bytes(b"x")
             (base / "config.yaml").write_text(
-                "comfy:\n  python: D:/tools/python.exe\n  port: 9000\n", encoding="utf-8"
+                f"comfy:\n  python: {python}\n  port: 9000\n", encoding="utf-8"
             )
-            config = load_config(path=base / "config.yaml", base_dir=base)
-        command = config.comfy.server_command()
-        self.assertEqual(command[0], "D:\\tools\\python.exe")
-        self.assertIn("9000", command)
+            config = load_config(path=base / "config.yaml", base_dir=base, detect_comfy=False)
+            command = config.comfy.server_command()
+            self.assertTrue(os.path.samefile(command[0], python))
+            self.assertIn("9000", command)
 
     def test_an_impossible_port_is_refused(self):
         from dlss5_enhance.errors import UsageError
@@ -127,6 +129,20 @@ class ConfigTests(unittest.TestCase):
                 )
                 with self.assertRaises(UsageError):
                     load_config(path=base / "config.yaml", detect_comfy=False)
+
+    def test_a_dead_interpreter_falls_back_to_the_one_under_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "main.py").write_text("", encoding="utf-8")
+            venv = base / ".venv" / "Scripts"
+            venv.mkdir(parents=True)
+            (venv / "python.exe").write_bytes(b"x")
+            (base / "config.yaml").write_text(
+                f"comfy:\n  root: {base}\n  python: {base / 'gone' / 'python.exe'}\n",
+                encoding="utf-8",
+            )
+            config = load_config(path=base / "config.yaml", detect_comfy=False)
+            self.assertTrue(os.path.samefile(config.comfy.python, venv / "python.exe"))
 
     def test_a_dead_comfy_root_is_ignored(self):
         with tempfile.TemporaryDirectory() as tmp:

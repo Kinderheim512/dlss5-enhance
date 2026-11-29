@@ -331,9 +331,15 @@ def _optional_bool(value: Any, key: str) -> bool | None:
 
 
 def derive_python(root: Path | None, explicit: Any) -> Path | None:
-    """Find ComfyUI's interpreter under *root* when it was not given."""
+    """Find ComfyUI's interpreter, preferring an explicit one that exists.
+
+    A recorded interpreter that disappeared (ComfyUI was moved) is ignored:
+    the one under *root* is used instead of failing the whole run.
+    """
     if explicit not in (None, ""):
-        return Path(str(explicit)).expanduser()
+        candidate = Path(str(explicit)).expanduser()
+        if candidate.is_file():
+            return candidate
     if root is None:
         return None
     candidates = (

@@ -12,5 +12,7 @@ tools/
 downloads/
 topaz/
 portable/
+share/
+DLSS5-Enhance-*-portable-topaz.zip
 .tmp-topaz/
 .tmp-*
