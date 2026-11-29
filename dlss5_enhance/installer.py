@@ -225,6 +225,21 @@ def looks_like_comfy(path: str | Path) -> bool:
     return _looks_like_comfy(Path(path))
 
 
+def _drive_comfy_roots() -> list[Path]:
+    """ComfyUI is often installed on a data drive, not on the system one."""
+    found: list[Path] = []
+    for letter in "CDEFGHIJKLMNOPQRSTUVWXYZ":
+        base = Path(f"{letter}:/")
+        try:
+            if not base.is_dir():
+                continue
+        except OSError:
+            continue
+        for relative in ("Comfy/ComfyUI", "ComfyUI", "ComfyUI_windows_portable", "AI/ComfyUI"):
+            found.append(base / relative)
+    return found
+
+
 def candidate_comfy_roots() -> list[Path]:
     """Every plausible ComfyUI install on this machine, best guess first."""
     import os
@@ -244,6 +259,7 @@ def candidate_comfy_roots() -> list[Path]:
             Path(local) / "Programs" / "@comfyorgcomfyui-electron" / "resources" / "ComfyUI"
         )
     roots.append(TOOL_ROOT)
+    roots.extend(_drive_comfy_roots())
     seen: list[Path] = []
     for root in roots:
         if root not in seen:

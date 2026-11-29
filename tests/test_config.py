@@ -101,6 +101,29 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(command[0], "D:\\tools\\python.exe")
         self.assertIn("9000", command)
 
+    def test_a_dead_comfy_root_is_ignored(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "config.yaml").write_text(
+                f"comfy:\n  root: {base / 'gone'}\n", encoding="utf-8"
+            )
+            config = load_config(path=base / "config.yaml", detect_comfy=False)
+            self.assertIsNone(config.comfy.root)
+
+    def test_a_dead_ffmpeg_path_falls_back_to_the_node_pack(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "main.py").write_text("", encoding="utf-8")
+            tools = base / "custom_nodes" / "ComfyUI-DLSS5-Enhancer" / "ffmpeg" / "bin"
+            tools.mkdir(parents=True)
+            (tools / "ffmpeg.exe").write_bytes(b"x")
+            (base / "config.yaml").write_text(
+                f"comfy:\n  root: {base}\n  ffmpeg: {base / 'gone' / 'ffmpeg.exe'}\n",
+                encoding="utf-8",
+            )
+            config = load_config(path=base / "config.yaml", detect_comfy=False)
+            self.assertEqual(config.comfy.ffmpeg, tools / "ffmpeg.exe")
+
     def test_the_engine_defaults_to_dlss5(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

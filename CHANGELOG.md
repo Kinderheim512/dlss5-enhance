@@ -3,6 +3,24 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.4.1] - 2026-11-29
+
+### Added
+
+- **`make-portable-bundle.cmd`** assembles a ready-to-run `portable\` folder:
+  the program, ComfyUI with its virtualenv and `custom_nodes` (without the model
+  folders), and the Topaz engine when it was copied. About 10 GB, and `--doctor`
+  answers *Everything is ready* from that folder with no setup.
+
+### Fixed
+
+- **ComfyUI installed on another drive is found.** The detection only looked in
+  the user profile and the application folder, so an install on `E:\Comfy` was
+  reported as missing.
+- **A stale path no longer wins.** A `comfy.root` or `comfy.ffmpeg` recorded in
+  `settings.json` that no longer exists is ignored, and detection takes over,
+  instead of reporting the whole chain as missing.
+
 ## [1.4.0] - 2026-11-29
 
 ### Added
@@ -202,6 +220,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - `dlss5-enhance.spec` and `build_exe.cmd` to build a single-file executable
   with PyInstaller.
 
+[1.4.1]: ../../releases/tag/v1.4.1
 [1.4.0]: ../../releases/tag/v1.4.0
 [1.3.2]: ../../releases/tag/v1.3.2
 [1.3.1]: ../../releases/tag/v1.3.1

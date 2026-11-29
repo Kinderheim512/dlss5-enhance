@@ -11,4 +11,6 @@ presets.yaml
 tools/
 downloads/
 topaz/
+portable/
 .tmp-topaz/
+.tmp-*

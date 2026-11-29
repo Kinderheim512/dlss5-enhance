@@ -130,8 +130,33 @@ stick is self-contained. On a new machine it installs the portable licence into
 licence shipped by Topaz is `hostid=ANY` and `permanent`, so it does not follow
 the machine.
 
+### Ready-to-run bundle (both engines)
+
+To carry the **whole thing** — program, ComfyUI and Topaz — build a bundle once:
+
+```bat
+make-portable-bundle.cmd
+```
+
+It produces `portable\` with:
+
+- the program (`DLSS5-Enhance.exe`, `config.yaml`, `workflows\`, …);
+- `comfyui\` — ComfyUI with its virtualenv and `custom_nodes`, **without**
+  `models\`, `output\`, `input\`, `temp\` and `user\` (DLSS 5 needs no model, and
+  those folders are where the 12 GB of checkpoints live);
+- `topaz\` — when `make-portable-topaz.cmd` was run first.
+
+About **10 GB** with both engines. ComfyUI and Topaz are found automatically in
+those folders: `--doctor` answers *Everything is ready* and no setup is needed.
+
+If your ComfyUI lives somewhere unusual, pass it:
+
+```bat
+make-portable-bundle.cmd "E:\Comfy\ComfyUI"
+```
+
 The DLSS 5 engine still needs ComfyUI, so on a stick it is the Topaz engine that
-makes the folder self-contained.
+makes the folder self-contained; the bundle makes it self-contained for both.
 
 ## Presets
 

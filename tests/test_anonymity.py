@@ -5,7 +5,18 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SKIP_DIRS = {".git", ".venv", "dist", "build", "logs", ".tmp-it", ".ruff_cache", "__pycache__"}
+SKIP_DIRS = {
+    ".git",
+    ".venv",
+    "dist",
+    "build",
+    "logs",
+    ".tmp-it",
+    ".ruff_cache",
+    "__pycache__",
+    "portable",
+    "topaz",
+}
 TEXT_SUFFIXES = {".py", ".md", ".yaml", ".yml", ".cmd", ".toml", ".spec", ".json", ".txt"}
 SKIP_FILES = {"test_anonymity.py", "settings.json"}
 
@@ -27,17 +38,21 @@ FRENCH = re.compile(r"[àâäéèêëîïôöùûüçÉÈÊÀ«»]")
 
 
 def shipped_files(include_tests: bool = True):
-    for path in ROOT.rglob("*"):
-        if not path.is_file() or path.suffix.lower() not in TEXT_SUFFIXES:
-            continue
-        if path.name in SKIP_FILES:
-            continue
-        parts = path.relative_to(ROOT).parts
-        if any(part in SKIP_DIRS for part in parts):
-            continue
-        if not include_tests and parts and parts[0] == "tests":
-            continue
-        yield path
+    """Walk the project, pruning the build artefacts instead of filtering after."""
+    import os
+
+    for base, dirs, files in os.walk(ROOT):
+        dirs[:] = [name for name in dirs if name not in SKIP_DIRS]
+        for name in files:
+            path = Path(base) / name
+            if path.suffix.lower() not in TEXT_SUFFIXES:
+                continue
+            if name in SKIP_FILES:
+                continue
+            parts = path.relative_to(ROOT).parts
+            if not include_tests and parts and parts[0] == "tests":
+                continue
+            yield path
 
 
 class AnonymityTests(unittest.TestCase):

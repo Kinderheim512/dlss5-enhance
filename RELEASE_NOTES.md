@@ -1,14 +1,28 @@
-# dlss5-enhance 1.4.0
+# dlss5-enhance 1.4.1
 
 Upscale and enhance your videos and images on your own machine — with **NVIDIA
 DLSS 5** through ComfyUI, or with **Topaz Video AI** locally, without ComfyUI.
 
 ## Download
 
-- `DLSS5-Enhance-1.4.0.zip` — unzip it anywhere and run `DLSS5-Enhance.exe`.
+- `DLSS5-Enhance-1.4.1.zip` — unzip it anywhere and run `DLSS5-Enhance.exe`.
   This is the recommended download: the folder is portable, `config.yaml` and the
   example workflows are included.
 - `DLSS5-Enhance.exe` — the bare executable, if you already have the rest.
+
+## What's new in 1.4.1
+
+- **A ready-to-run bundle.** `make-portable-bundle.cmd` assembles a `portable\`
+  folder with the program, ComfyUI (with its virtualenv and `custom_nodes`, but
+  without the 12 GB of model folders) and the Topaz engine. About 10 GB; from
+  that folder `--doctor` answers *Everything is ready* and nothing has to be
+  installed.
+- **ComfyUI on another drive is found.** The detection only looked in the user
+  profile and next to the program, so an install such as `E:\Comfy\ComfyUI` was
+  reported as missing.
+- **A stale path no longer wins.** A `comfy.root` or `comfy.ffmpeg` left in
+  `settings.json` after a move is ignored, and detection takes over — instead of
+  reporting ComfyUI, the node, the runtime and ffmpeg as missing all at once.
 
 ## What's new in 1.4.0
 

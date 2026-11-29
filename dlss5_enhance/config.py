@@ -445,6 +445,8 @@ def load_config(
         raise UsageError(tr("g.timeout_positive"))
 
     comfy_root = _resolve_path(comfy.get("root"), origin)
+    if comfy_root is not None and not comfy_root.is_dir():
+        comfy_root = None
     if comfy_root is None and detect_comfy:
         from .installer import find_installed_comfyui
 
@@ -544,8 +546,8 @@ def load_config(
 def _bundled_tool(
     configured: Path | None, comfy_root: Path | None, name: str
 ) -> Path | None:
-    """The node pack ships ffmpeg/ffprobe: use them when nothing is configured."""
-    if configured is not None:
+    """The node pack ships ffmpeg/ffprobe: use them when nothing usable is set."""
+    if configured is not None and Path(configured).is_file():
         return configured
     if comfy_root is None:
         return None
