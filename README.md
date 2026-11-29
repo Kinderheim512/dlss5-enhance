@@ -518,7 +518,7 @@ Tests and lint:
 ruff check .
 ```
 
-298 unit tests cover translations, configuration precedence, presets (shipped
+299 unit tests cover translations, configuration precedence, presets (shipped
 and user-made) and the DLSS5 settings table, workflow injection, cache-hit
 detection, output probing, the file queue, settings storage, port fallback,
 source upload and result staging, image formats and the pre-flight plan, the
