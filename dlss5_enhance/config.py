@@ -180,6 +180,10 @@ class ProcessingConfig:
     extensions: tuple[str, ...] = DEFAULT_EXTENSIONS
     image_extensions: tuple[str, ...] = DEFAULT_IMAGE_EXTENSIONS
     image_format: str | None = None
+    engine: str = "dlss5"
+    topaz_model: str = "prob-4"
+    topaz_path: Path | None = None
+    topaz_height: int = 0
     timeout: float = 1200.0
     max_restarts: int = 3
 
@@ -258,6 +262,10 @@ def _defaults(base_dir: Path) -> dict[str, Any]:
             "extensions": list(DEFAULT_EXTENSIONS),
             "image_extensions": list(DEFAULT_IMAGE_EXTENSIONS),
             "image_format": None,
+            "engine": "dlss5",
+            "topaz_model": "prob-4",
+            "topaz_path": None,
+            "topaz_height": 0,
             "timeout": 1200,
             "max_restarts": 3,
         },
@@ -355,7 +363,14 @@ def settings_overrides(settings: Any, app_root: Path | None = None) -> dict[str,
         "port": getattr(settings, "comfy_port", None),
     }
     processing = {
-        "output": None if not settings.output_dir else str(resolve_path(settings.output_dir, root))
+        "output": None if not settings.output_dir else str(resolve_path(settings.output_dir, root)),
+        "engine": getattr(settings, "engine", None),
+        "topaz_model": getattr(settings, "topaz_model", None),
+        "topaz_path": (
+            None
+            if not getattr(settings, "topaz_path", None)
+            else str(resolve_path(settings.topaz_path, root))
+        ),
     }
     overrides: dict[str, Any] = {
         "comfy": {key: value for key, value in comfy.items() if value is not None},
@@ -408,7 +423,9 @@ def load_config(
         preset_name = (raw.get("run") or {}).get("preset")
     preset = resolve_preset(preset_name, presets)
     if preset is not None:
-        raw = _deep_merge(raw, {"processing": preset.job_values()})
+        raw = _deep_merge(
+            raw, {"processing": {**preset.job_values(), **preset.engine_values()}}
+        )
 
     if overrides:
         raw = _deep_merge(raw, overrides)
@@ -501,6 +518,10 @@ def load_config(
             image_extensions=image_extensions,
             image_format=(str(processing["image_format"]).lower()
                           if processing.get("image_format") else None),
+            engine=str(processing.get("engine") or "dlss5").strip().lower(),
+            topaz_model=str(processing.get("topaz_model") or "prob-4").strip().lower(),
+            topaz_path=_resolve_path(processing.get("topaz_path"), origin),
+            topaz_height=_as_int(processing.get("topaz_height", 0), "processing.topaz_height"),
             timeout=timeout,
             max_restarts=_as_int(processing.get("max_restarts", 3), "processing.max_restarts"),
         ),

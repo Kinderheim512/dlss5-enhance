@@ -34,7 +34,9 @@ JOB_KEYS = (
     "verify_neural_rendering",
 )
 
-KNOWN_KEYS = ("label", "upscaling_mode", "settings", *JOB_KEYS)
+ENGINES = ("dlss5", "topaz")
+
+KNOWN_KEYS = ("label", "upscaling_mode", "settings", "engine", "topaz_model", *JOB_KEYS)
 
 
 @dataclass(frozen=True)
@@ -48,6 +50,8 @@ class Preset:
     max_frames: int | None = None
     copy_audio: bool | None = None
     verify_neural_rendering: bool | None = None
+    engine: str | None = None
+    topaz_model: str | None = None
     settings: Mapping[str, Any] = field(default_factory=dict)
 
     @property
@@ -57,6 +61,11 @@ class Preset:
     def job_values(self) -> dict[str, Any]:
         """Video-node inputs this preset overrides (None entries dropped)."""
         values = {key: getattr(self, key) for key in JOB_KEYS}
+        return {key: value for key, value in values.items() if value is not None}
+
+    def engine_values(self) -> dict[str, Any]:
+        """Processing keys this preset drives outside the DLSS5 node."""
+        values = {"engine": self.engine, "topaz_model": self.topaz_model}
         return {key: value for key, value in values.items() if value is not None}
 
     def settings_values(self, upscaling_input: str = "upscaling_mode") -> dict[str, Any]:
@@ -128,6 +137,16 @@ def load_presets(raw: Mapping[str, Any] | None) -> dict[str, Preset]:
             max_frames=body.get("max_frames"),
             copy_audio=body.get("copy_audio"),
             verify_neural_rendering=body.get("verify_neural_rendering"),
+            engine=(
+                str(body["engine"]).strip().lower()
+                if body.get("engine") is not None
+                else None
+            ),
+            topaz_model=(
+                str(body["topaz_model"]).strip().lower()
+                if body.get("topaz_model") is not None
+                else None
+            ),
             settings=dict(settings),
         )
     return presets

@@ -31,6 +31,9 @@ class AppSettings:
     image_sources: list[str] = field(default_factory=list)
     container: str | None = None
     codec: str | None = None
+    engine: str | None = None
+    topaz_model: str | None = None
+    topaz_path: str | None = None
     settings: dict[str, object] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, object]:

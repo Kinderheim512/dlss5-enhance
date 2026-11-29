@@ -96,6 +96,10 @@ workflow:
       format_input: format
 
 processing:
+  engine: dlss5              # dlss5 (ComfyUI node) or topaz (Topaz Video AI)
+  topaz_model: prob-4        # prob-4, rhea-1, iris-3, nyx-3, ghq-5
+  topaz_path:                # empty = <app>/topaz/ then the installed Topaz
+  topaz_height: 0            # 0 = the preset's upscaling factor
   quality: Auto
   codec: HEVC
   container: MKV

@@ -121,6 +121,27 @@ def build_parser() -> argparse.ArgumentParser:
         dest="verify_neural_rendering",
         help="fail the run when feature-18 execution cannot be proven",
     )
+    parser.add_argument(
+        "--engine",
+        choices=("dlss5", "topaz"),
+        help="upscale engine: dlss5 (ComfyUI node, default) or topaz (Video AI)",
+    )
+    parser.add_argument(
+        "--topaz-model",
+        dest="topaz_model",
+        help="Topaz model: prob-4 (default), rhea-1, iris-3, nyx-3, ghq-5",
+    )
+    parser.add_argument(
+        "--topaz-path",
+        dest="topaz_path",
+        help="folder (or ffmpeg.exe) of Topaz Video AI",
+    )
+    parser.add_argument(
+        "--topaz-height",
+        dest="topaz_height",
+        type=int,
+        help="target height in pixels (default: the preset's upscaling factor)",
+    )
     parser.add_argument("--workflow", help="path to the API-format workflow JSON")
     parser.add_argument("--extensions", help="comma-separated list, default mp4,mov,mkv,webm")
     parser.add_argument("--timeout", type=float, help="per-file timeout in seconds")
@@ -243,6 +264,12 @@ def overrides_from_args(args: argparse.Namespace) -> dict[str, Any]:
         "extensions": list(normalize_extensions(args.extensions)) or None,
         "image_extensions": list(normalize_extensions(args.image_extensions)) or None,
         "image_format": args.image_format,
+        "engine": args.engine,
+        "topaz_model": args.topaz_model,
+        "topaz_path": (
+            str(Path(args.topaz_path).expanduser().resolve()) if args.topaz_path else None
+        ),
+        "topaz_height": args.topaz_height,
         "timeout": args.timeout,
     }
     run = {

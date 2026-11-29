@@ -1,48 +1,46 @@
-# dlss5-enhance 1.3.2
+# dlss5-enhance 1.4.0
 
-Run **NVIDIA DLSS 5 neural rendering** over your videos *and your images*, on
-your own machine, through ComfyUI — with one click or one command line.
+Upscale and enhance your videos and images on your own machine — with **NVIDIA
+DLSS 5** through ComfyUI, or with **Topaz Video AI** locally, without ComfyUI.
 
 ## Download
 
-- `DLSS5-Enhance-1.3.2.zip` — unzip it anywhere and run `DLSS5-Enhance.exe`.
+- `DLSS5-Enhance-1.4.0.zip` — unzip it anywhere and run `DLSS5-Enhance.exe`.
   This is the recommended download: the folder is portable, `config.yaml` and the
   example workflows are included.
 - `DLSS5-Enhance.exe` — the bare executable, if you already have the rest.
 
-## What's new in 1.3.2
+## What's new in 1.4.0
 
-- The *Custom presets* block now names the preset *Delete preset* would remove,
-  so you can see the target without switching back to a media tab.
-- A preset of your own whose name matches a shipped one no longer produces two
-  identical-looking entries: the dropdown marks it (`Upscale x2 (ups)`), the
-  button keeps its own label.
+- **A second engine: Topaz Video AI.** Pick it in the *Video* tab (or
+  `--engine topaz`) and the job runs through Topaz's own ffmpeg and its
+  `tvai_up` filter — **no ComfyUI, no node pack, no DLSS 5 runtime**. Models:
+  `prob-4` (Proteus, the default), `rhea-1`, `iris-3`, `nyx-3`, `ghq-5`.
+- **It runs from a USB stick.** `make-portable-topaz.cmd` copies Topaz Video AI
+  next to the program, without the ~7 GB Python runtime of its interface: about
+  **1.1 GB**, with the model descriptors, the Proteus weights and `Topaz.lic`.
+  The program then prefers its own `topaz\` folder over the installed Topaz, and
+  installs the portable licence on a machine that has none.
+- **Presets can switch engine**, with `engine:` and `topaz_model:`.
 
-## What's new in 1.3.1
+## How the Topaz engine works
 
-- **The preset selector moved to where you work.** Each of the *Video* and
-  *Images* tabs now opens on a **Preset** block: the shipped presets as buttons,
-  and *My presets*, a dropdown listing only the presets you created. Pick one in
-  a tab and it shows in the other — it drives the same DLSS5 sliders.
-- **The *DLSS5 settings* tab keeps no preset list.** It holds only *Save as
-  preset…* and *Delete preset*, under *Custom presets*.
-- **Creating a preset is immediate.** Name it, and it appears in the dropdown of
-  both media tabs, selected and ready; the choice is written to `settings.json`
-  straight away, so it comes back on the next launch.
-- *Delete preset* is greyed out while you have not created any, and tells you
-  that shipped presets are read-only if you ask for one of those.
+Topaz's ffmpeg has no libx264/libx265, and its hardware encoders refuse to open
+when `tvai_up` is upstream of them. So a job runs in **two passes**: Topaz writes
+a ProRes master, then a second ffmpeg encodes the codec you asked for. If the GPU
+refuses, the tool retries with a system ffmpeg in software.
 
-## What's in 1.3.0
+Topaz only accepts integer multipliers (Proteus: 1, 2 or 4). The tool takes the
+largest one that does not exceed your target, then finishes with a lanczos step
+to the exact size.
 
-- **Images, not just videos.** A second tab drives the `DLSS5EnhanceImages`
-  node: its own queue, its own workflow, its own output folder. Results are
-  renamed with a timestamp so a re-run never overwrites the previous one; the
-  output format (PNG, AVIF or EXR) comes from the workflow's save node.
-- **ComfyUI found on its own**, with ffmpeg/ffprobe taken from the node pack: no
-  first-run popup, and *Setup…* is offered only when something is genuinely
-  missing.
-- A tabbed interface with an upscaling slider that shows the resulting size, and
-  a bullet next to every setting you changed by hand.
+## USB stick, in two steps
+
+1. On the machine where Topaz is installed: `make-portable-topaz.cmd`
+2. Copy the whole application folder to the stick and run `DLSS5-Enhance.exe`
+
+The DLSS 5 engine still needs ComfyUI, so on a stick it is the Topaz engine that
+makes the folder self-contained.
 
 ## First run
 
@@ -64,16 +62,31 @@ pack (no git required), and shows the DLSS 5 runtime's licence notice before
 downloading it. Nothing is downloaded before you accept. It finishes with a
 self test: a one-second clip is rendered to prove the whole chain works.
 
+With the Topaz engine selected, none of that is needed: the banner is hidden and
+the run only needs Topaz.
+
 ## Requirements
 
 Windows, an NVIDIA RTX 20-series or newer with a current driver, and an
 interactive desktop session (the DLSS 5 worker is a native D3D12 process). About
-6 GB of free disk space for the whole chain.
+6 GB of free disk space for the DLSS 5 chain, about 1 GB for the portable Topaz
+engine.
+
+## Support the project
+
+Renting a GPU through the links below supports the project at no extra cost to
+you:
+
+**👉 [RunPod — GPU by the hour](https://runpod.io?ref=76jvawoy)**
+
+**👉 [Deploy the MiniMax H3 template on RunPod](https://console.runpod.io/hub/template/oa2vozqbum?ref=76jvawoy)**
 
 ## Notes
 
 This tool orchestrates other projects and redistributes none of them: ComfyUI,
 [ComfyUI-DLSS5-Enhancer](https://github.com/Blueforcer/ComfyUI-DLSS5-Enhancer)
 and the DLSS 5 runtime are downloaded from their own repositories, under their
-own licences. It is not affiliated with NVIDIA, ReShade or RenoDX. MIT licensed —
-see the README for details.
+own licences. **Topaz Video AI** is a commercial product: its ffmpeg, its models
+and its licence are not part of this repository — the portable script copies them
+from your own installation, on your own machine. The tool is not affiliated with
+NVIDIA, ReShade, RenoDX or Topaz Labs. MIT licensed — see the README for details.

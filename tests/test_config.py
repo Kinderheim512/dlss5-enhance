@@ -101,6 +101,38 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(command[0], "D:\\tools\\python.exe")
         self.assertIn("9000", command)
 
+    def test_the_engine_defaults_to_dlss5(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            config = load_config(path=base / "absent.yaml", base_dir=base)
+        self.assertEqual(config.processing.engine, "dlss5")
+        self.assertEqual(config.processing.topaz_model, "prob-4")
+
+    def test_the_engine_and_topaz_model_come_from_the_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "config.yaml").write_text(
+                "processing:\n  engine: topaz\n  topaz_model: rhea-1\n  topaz_height: 1080\n",
+                encoding="utf-8",
+            )
+            config = load_config(path=base / "config.yaml")
+            self.assertEqual(config.processing.engine, "topaz")
+            self.assertEqual(config.processing.topaz_model, "rhea-1")
+            self.assertEqual(config.processing.topaz_height, 1080)
+
+    def test_a_preset_can_switch_the_engine(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "config.yaml").write_text(
+                "presets:\n  tp:\n    label: Topaz\n    upscaling_mode: 2x\n"
+                "    engine: topaz\n    topaz_model: iris-3\n"
+                "run:\n  preset: tp\n",
+                encoding="utf-8",
+            )
+            config = load_config(path=base / "config.yaml")
+            self.assertEqual(config.processing.engine, "topaz")
+            self.assertEqual(config.processing.topaz_model, "iris-3")
+
     def test_ffmpeg_falls_back_to_the_one_the_node_pack_ships(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

@@ -3,6 +3,33 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] - 2026-11-29
+
+### Added
+
+- **Topaz Video AI as a second engine.** A *Engine* selector in the *Video* tab
+  (or `--engine topaz`) upscales through Topaz's own ffmpeg and `tvai_up`, with
+  **no ComfyUI involved**. Models: `prob-4` (Proteus, default), `rhea-1`,
+  `iris-3`, `nyx-3`, `ghq-5`; `--topaz-model`, `--topaz-path`, `--topaz-height`.
+  A job runs in two passes — Topaz to a ProRes master, then the requested codec —
+  because Topaz's ffmpeg has no libx264/libx265 and its hardware encoders refuse
+  to open downstream of `tvai_up`. The second pass tries the hardware encoder and
+  falls back to a system ffmpeg when the GPU refuses.
+- **Portable engine on a USB stick.** `make-portable-topaz.cmd` copies Topaz
+  Video AI next to the program (`topaz\`), without the ~7 GB Python runtime of
+  its interface: about 1.1 GB, with the model descriptors, the Proteus weights
+  and `Topaz.lic`. The program prefers `<app>\topaz\ffmpeg.exe` over the installed
+  Topaz, and installs the portable licence into ProgramData on a machine that
+  has none (the licence is `hostid=ANY`, `permanent`).
+- Presets can carry `engine:` and `topaz_model:`, so a preset can switch engine.
+
+### Changed
+
+- The installation banner is hidden while the Topaz engine is selected: that
+  engine needs neither ComfyUI nor the DLSS5 node.
+- The README was rewritten around the two engines, with a *USB stick* section and
+  the RunPod links.
+
 ## [1.3.2] - 2026-09-23
 
 ### Added
@@ -175,6 +202,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - `dlss5-enhance.spec` and `build_exe.cmd` to build a single-file executable
   with PyInstaller.
 
+[1.4.0]: ../../releases/tag/v1.4.0
 [1.3.2]: ../../releases/tag/v1.3.2
 [1.3.1]: ../../releases/tag/v1.3.1
 [1.3.0]: ../../releases/tag/v1.3.0

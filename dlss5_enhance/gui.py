@@ -11,7 +11,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
-from . import __version__, doctor, installer, presets_store
+from . import __version__, doctor, installer, presets_store, topaz
 from .app_paths import TOOL_ROOT, icon_path
 from .comfy_client import ComfyError
 from .config import Config, load_config
@@ -40,6 +40,7 @@ POLL_MS = 100
 PERCENT = re.compile(r"(\d+(?:[.,]\d+)?)\s*%")
 LEVEL_COLORS = {"ERROR": "#b00020", "WARNING": "#a05a00", "DEBUG": "#666666"}
 KINDS = ("video", "image")
+ENGINE_LABELS = {"dlss5": "DLSS 5 (ComfyUI)", "topaz": "Topaz Video AI"}
 
 
 class MediaTab:
@@ -56,6 +57,10 @@ class MediaTab:
         self.workflow_var = tk.StringVar()
         self.container_var = tk.StringVar()
         self.codec_var = tk.StringVar()
+        self.engine_var = tk.StringVar(value=ENGINE_LABELS["dlss5"])
+        self.topaz_model_var = tk.StringVar(value=topaz.DEFAULT_MODEL)
+        self.engine_box: ttk.Combobox | None = None
+        self.topaz_model_box: ttk.Combobox | None = None
         self.dnd_ready = False
         self.preset_radios: dict[str, ttk.Radiobutton] = {}
         self.user_box: ttk.Combobox | None = None
@@ -180,6 +185,56 @@ class MediaTab:
         self.format_hint = ttk.Label(parent, foreground="#555555", wraplength=780, justify="left")
         self.app._t(self.format_hint, "u.format_hint")
         self.format_hint.grid(row=3, column=0, columnspan=3, sticky="w", pady=(4, 0))
+
+        engine_row = ttk.Frame(parent)
+        engine_row.grid(row=4, column=0, columnspan=3, sticky="ew", pady=(6, 0))
+        self.engine_label = ttk.Label(engine_row)
+        self.app._t(self.engine_label, "u.engine")
+        self.engine_label.pack(side="left")
+        self.engine_box = ttk.Combobox(
+            engine_row,
+            state="readonly",
+            width=18,
+            values=list(ENGINE_LABELS.values()),
+            textvariable=self.engine_var,
+        )
+        self.engine_box.pack(side="left", padx=(6, 18))
+        self.engine_box.bind("<<ComboboxSelected>>", self._on_engine)
+        self.topaz_model_label = ttk.Label(engine_row)
+        self.app._t(self.topaz_model_label, "u.topaz_model")
+        self.topaz_model_label.pack(side="left")
+        self.topaz_model_box = ttk.Combobox(
+            engine_row,
+            state="disabled",
+            width=12,
+            values=list(topaz.MODELS),
+            textvariable=self.topaz_model_var,
+        )
+        self.topaz_model_box.pack(side="left", padx=6)
+        self.topaz_model_box.bind("<<ComboboxSelected>>", self._on_engine)
+        self.engine_hint = ttk.Label(
+            parent, foreground="#555555", wraplength=780, justify="left"
+        )
+        self.app._t(self.engine_hint, "u.engine_hint")
+        self.engine_hint.grid(row=5, column=0, columnspan=3, sticky="w", pady=(4, 0))
+
+    def engine_key(self) -> str:
+        for key, label in ENGINE_LABELS.items():
+            if label == self.engine_var.get():
+                return key
+        return "dlss5"
+
+    def _on_engine(self, _event=None) -> None:
+        self.refresh_engine()
+        self.app._save_state()
+
+    def refresh_engine(self) -> None:
+        if self.topaz_model_box is None:
+            return
+        topaz_on = self.engine_key() == "topaz"
+        self.topaz_model_box.configure(state="readonly" if topaz_on else "disabled")
+        self.app._refresh_mode()
+        self.app._refresh_banner()
 
     def _build_image_format(self, parent: ttk.Frame) -> None:
         """Images: the format belongs to the workflow, so it is shown, not chosen."""
@@ -378,6 +433,7 @@ class App:
         self.tabs: dict[str, MediaTab] = {}
         self._after_ids: list[str] = []
         self._closing = False
+        self._checks: list = []
 
         self._set_icon()
         self._build()
@@ -668,6 +724,10 @@ class App:
         video.workflow_var.set(str(self.config.workflow.path))
         video.container_var.set(resolve_container(self.settings.container or "MKV"))
         video.codec_var.set(resolve_codec(self.settings.codec or "HEVC"))
+        engine = self.config.processing.engine
+        video.engine_var.set(ENGINE_LABELS.get(engine, ENGINE_LABELS["dlss5"]))
+        video.topaz_model_var.set(self.config.processing.topaz_model)
+        video.refresh_engine()
         image = self.tabs["image"]
         stored_output = resolve_path(self.settings.image_output_dir, TOOL_ROOT)
         image.output_var.set(
@@ -785,6 +845,12 @@ class App:
         if preset is None:
             self.mode_var.set("")
             return
+        video = self.tabs.get("video")
+        if video is not None and video.engine_key() == "topaz":
+            self.mode_var.set(
+                tr("u.engine_topaz", model=video.topaz_model_var.get())
+            )
+            return
         detail = preset.upscaling_mode or tr("j.workflow_mode")
         if preset.settings:
             detail += " — " + ", ".join(f"{k}={v}" for k, v in sorted(preset.settings.items()))
@@ -804,6 +870,15 @@ class App:
                 self._mark_dirty(name)
         for tab in self.tabs.values():
             tab.apply_preset_format(preset)
+        video = self.tabs.get("video")
+        if video is not None:
+            if preset.engine:
+                video.engine_var.set(
+                    ENGINE_LABELS.get(preset.engine, ENGINE_LABELS["dlss5"])
+                )
+            if preset.topaz_model:
+                video.topaz_model_var.set(preset.topaz_model)
+            video.refresh_engine()
         self._sync_preset_widgets()
         self._refresh_mode()
         self._save_state()
@@ -1005,6 +1080,8 @@ class App:
         )
         self.settings.container = video.container_var.get() or None
         self.settings.codec = video.codec_var.get() or None
+        self.settings.engine = video.engine_key()
+        self.settings.topaz_model = video.topaz_model_var.get() or None
         self.settings.preset = self.preset_var.get() or None
         self.settings.sources = [
             store_path(str(path), TOOL_ROOT) or str(path) for path in video.queue
@@ -1036,9 +1113,21 @@ class App:
         self.messages.put(("checks", checks))
 
     def _on_checks(self, checks) -> None:
-        self._show_banner([check for check in checks if not check.ok])
+        self._checks = list(checks)
+        self._refresh_banner()
         if self.setup_dialog is not None:
             self.setup_dialog.show(checks)
+
+    def _topaz_mode(self) -> bool:
+        video = self.tabs.get("video")
+        return video is not None and video.engine_key() == "topaz"
+
+    def _refresh_banner(self) -> None:
+        """The Topaz engine needs neither ComfyUI nor the DLSS5 node."""
+        if self._topaz_mode():
+            self.banner.pack_forget()
+            return
+        self._show_banner([check for check in self._checks if not check.ok])
 
     def _show_banner(self, missing: list) -> None:
         if not missing:
@@ -1067,12 +1156,16 @@ class App:
             messagebox.showwarning(tr("u.dlg.output_title"), tr("u.dlg.output_msg"))
             return
         workflow = tab.workflow_var.get().strip()
-        if not workflow:
-            messagebox.showwarning(tr("u.dlg.workflow_title"), tr("u.dlg.workflow_msg"))
-            return
-        if not Path(workflow).is_file():
-            messagebox.showerror(tr("u.dlg.workflow_title"), missing_workflow_message(workflow))
-            return
+        topaz_only = kind == "video" and tab.engine_key() == "topaz"
+        if not topaz_only:
+            if not workflow:
+                messagebox.showwarning(tr("u.dlg.workflow_title"), tr("u.dlg.workflow_msg"))
+                return
+            if not Path(workflow).is_file():
+                messagebox.showerror(
+                    tr("u.dlg.workflow_title"), missing_workflow_message(workflow)
+                )
+                return
         try:
             validate(self._settings_overrides())
         except UsageError as exc:
@@ -1108,6 +1201,8 @@ class App:
             "workflow": tab.workflow_var.get().strip(),
             "container": tab.container_var.get(),
             "codec": tab.codec_var.get(),
+            "engine": tab.engine_key(),
+            "topaz_model": tab.topaz_model_var.get(),
             "preset": self.preset_var.get(),
             "settings": self._settings_overrides(),
             "check_only": bool(check_only),
@@ -1124,6 +1219,8 @@ class App:
             if mode == "video":
                 processing["container"] = job["container"]
                 processing["codec"] = job["codec"]
+                processing["engine"] = job.get("engine") or "dlss5"
+                processing["topaz_model"] = job.get("topaz_model")
             overrides: dict = {
                 "processing": processing,
                 "run": {"preset": job["preset"] or None},

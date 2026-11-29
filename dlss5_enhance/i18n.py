@@ -586,6 +586,64 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "(the workflow's own values)",
         "(les valeurs du workflow)",
     ),
+    "tp.not_found": (
+        "Topaz Video AI's ffmpeg was not found. Point at it with --topaz-path, "
+        "or copy the portable engine with tools/make_portable_topaz.cmd.",
+        "Le ffmpeg de Topaz Video AI est introuvable. Indiquez-le avec --topaz-path, "
+        "ou copiez le moteur portable avec tools/make_portable_topaz.cmd.",
+    ),
+    "tp.model_unknown": (
+        "Unknown Topaz model {name!r}. Available: {options}.",
+        "Modèle Topaz inconnu {name!r}. Disponibles : {options}.",
+    ),
+    "tp.no_weights": (
+        "The weights for Topaz model {model} are missing (looked in {dirs}). "
+        "Run Topaz once so it downloads them, or copy them with "
+        "tools/make_portable_topaz.cmd.",
+        "Les poids du modèle Topaz {model} sont absents (cherchés dans {dirs}). "
+        "Lancez Topaz une fois pour qu'il les télécharge, ou copiez-les avec "
+        "tools/make_portable_topaz.cmd.",
+    ),
+    "tp.failed": ("Topaz upscale failed: {error}", "L'upscale Topaz a échoué : {error}"),
+    "tp.licence_installed": (
+        "Portable Topaz licence installed next to the installed Topaz Video AI.",
+        "Licence Topaz portable installée à côté de Topaz Video AI installé.",
+    ),
+    "tp.pass": (
+        "Topaz pass {number}: model {model}, x{factor}.",
+        "Passe Topaz {number} : modèle {model}, x{factor}.",
+    ),
+    "tp.software_fallback": (
+        "Hardware encoding failed, retrying with the system ffmpeg.",
+        "L'encodage matériel a échoué, nouvelle tentative avec le ffmpeg système.",
+    ),
+    "tp.images_unsupported": (
+        "The Topaz engine handles videos only: use the DLSS 5 engine for images.",
+        "Le moteur Topaz ne traite que les vidéos : utilisez le moteur DLSS 5 pour les images.",
+    ),
+    "tp.plan_engine": (
+        "  engine            : Topaz Video AI ({path})",
+        "  moteur            : Topaz Video AI ({path})",
+    ),
+    "tp.plan_model": (
+        "  model             : {model} (scales {scales})",
+        "  modèle            : {model} (facteurs {scales})",
+    ),
+    "tp.plan_target": (
+        "  target            : {src_w}x{src_h} -> {out_w}x{out_h} (Topaz x{factor})",
+        "  cible             : {src_w}x{src_h} -> {out_w}x{out_h} (Topaz x{factor})",
+    ),
+    "tp.plan_weights": ("  weights           : {state}", "  poids             : {state}"),
+    "j.topaz_header": (
+        "[{index}/{total}] {name} — Topaz, output {width}x{height}",
+        "[{index}/{total}] {name} — Topaz, sortie {width}x{height}",
+    ),
+    "j.no_video_stream": (
+        "{name} has no readable video stream.",
+        "{name} n'a pas de flux vidéo lisible.",
+    ),
+    "tp.weights_ok": ("present in {path}", "présents dans {path}"),
+    "tp.weights_missing": ("missing", "absents"),
     "j.image_header": (
         "[{index}/{total}] {name} — image, output {fmt}",
         "[{index}/{total}] {name} — image, sortie {fmt}",
@@ -825,6 +883,16 @@ MESSAGES: dict[str, tuple[str, str]] = {
     "u.format_hint": (
         "MKV keeps the audio as it is; MP4 and MOV re-encode it to AAC and drop subtitles.",
         "MKV conserve l'audio tel quel ; MP4 et MOV le ré-encodent en AAC et perdent les sous-titres.",
+    ),
+    "u.engine": ("Engine", "Moteur"),
+    "u.topaz_model": ("Topaz model", "Modèle Topaz"),
+    "u.engine_hint": (
+        "DLSS 5 runs the ComfyUI node; Topaz Video AI upscales locally, without ComfyUI.",
+        "DLSS 5 passe par le node ComfyUI ; Topaz Video AI agrandit en local, sans ComfyUI.",
+    ),
+    "u.engine_topaz": (
+        "Topaz Video AI — model {model}",
+        "Topaz Video AI — modèle {model}",
     ),
     "u.reload_settings": ("Read the workflow again", "Relire le workflow"),
     "u.advanced": ("Advanced", "Avancé"),

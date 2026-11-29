@@ -16,6 +16,7 @@ copy /y "workflows\exemple_dlss5_video.json" "dist\workflows\exemple_dlss5_video
 copy /y "workflows\exemple_dlss5_image.json" "dist\workflows\exemple_dlss5_image.json" >nul
 copy /y LICENSE dist\LICENSE >nul
 copy /y README.md dist\README.md >nul
+copy /y make-portable-topaz.cmd dist\make-portable-topaz.cmd >nul
 
 echo.
 echo === Done: dist\DLSS5-Enhance.exe ===

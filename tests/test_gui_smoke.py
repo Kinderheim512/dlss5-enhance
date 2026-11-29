@@ -416,6 +416,48 @@ class GuiSmokeTests(unittest.TestCase):
                 again.shutdown()
                 root2.destroy()
 
+    def test_the_engine_selector_offers_topaz(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, app, _ = self._app(tmp)
+            try:
+                root.update()
+                video = app.tabs["video"]
+                self.assertEqual(video.engine_key(), "dlss5")
+                self.assertEqual(str(video.topaz_model_box["state"]), "disabled")
+                video.engine_var.set(gui.ENGINE_LABELS["topaz"])
+                video.refresh_engine()
+                root.update()
+                self.assertEqual(video.engine_key(), "topaz")
+                self.assertEqual(str(video.topaz_model_box["state"]), "readonly")
+                job = app._build_job("video")
+                self.assertEqual(job["engine"], "topaz")
+                self.assertEqual(job["topaz_model"], "prob-4")
+                self.assertIn("Topaz", app.mode_var.get())
+            finally:
+                app.shutdown()
+                root.destroy()
+
+    def test_a_preset_can_select_the_engine(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, app, base = self._app(tmp)
+            try:
+                root.update()
+                (base / "presets.yaml").write_text(
+                    "presets:\n  tp:\n    label: Topaz\n    upscaling_mode: 2x\n"
+                    "    engine: topaz\n    topaz_model: rhea-1\n",
+                    encoding="utf-8",
+                )
+                app._load_config()
+                app.preset_var.set("tp")
+                app._apply_preset()
+                root.update()
+                video = app.tabs["video"]
+                self.assertEqual(video.engine_key(), "topaz")
+                self.assertEqual(video.topaz_model_var.get(), "rhea-1")
+            finally:
+                app.shutdown()
+                root.destroy()
+
     def test_a_user_preset_cannot_shadow_a_shipped_label(self):
         with tempfile.TemporaryDirectory() as tmp:
             root, app, base = self._app(tmp)

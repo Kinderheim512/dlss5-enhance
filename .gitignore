@@ -10,3 +10,5 @@ settings.json
 presets.yaml
 tools/
 downloads/
+topaz/
+.tmp-topaz/

@@ -8,7 +8,8 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import image_formats, staging
+from . import image_formats, staging, topaz
+from .app_paths import TOOL_ROOT
 from .comfy_client import ComfyClient, ComfyError
 from .comfy_server import ComfyServer, ServerHandle
 from .config import Config, TargetSelector
@@ -121,6 +122,8 @@ class Orchestrator:
         return self._cancel.is_set()
 
     def run(self, sources: list[Path], folder_mode: bool) -> int:
+        if self.config.processing.engine == "topaz":
+            return self._run_topaz(sources)
         self._validate_environment()
         handle: ServerHandle | None = None
         started_by_us = False
@@ -148,6 +151,161 @@ class Orchestrator:
         for line in format_summary(results):
             self.logger.info("%s", line)
         return exit_code(results)
+
+    def _run_topaz(self, sources: list[Path]) -> int:
+        """Topaz Video AI replaces the DLSS5 node: no ComfyUI is involved."""
+        if self.mode == "image":
+            raise UsageError(tr("tp.images_unsupported"))
+        tools, model, scales = self._validate_topaz()
+        self.output_dir = self.config.processing.output
+        if self.output_dir is None:
+            raise UsageError(tr("j.no_output_dir"))
+        codec = resolve_codec(self.config.processing.codec)
+        container = resolve_container(self.config.processing.container)
+        quality = resolve_quality(self.config.processing.quality)
+        plans = [(source, self._topaz_plan(source, tools, scales)) for source in sources]
+        if self.check_only:
+            self._print_topaz_plan(tools, model, plans)
+            return 0
+        results: list[JobResult] = []
+        total = len(plans)
+        for index, (source, plan_value) in enumerate(plans, start=1):
+            if self.cancelled():
+                results.extend(
+                    self._abandon([item[0] for item in plans[index - 1 :]],
+                                  tr("j.abandoned_cancelled"))
+                )
+                break
+            started = time.time()
+            self.sink.line(
+                tr("j.topaz_header", index=index, total=total, name=source.name,
+                   width=plan_value.out_width, height=plan_value.out_height)
+            )
+            try:
+                destination = topaz.output_path(source, self.output_dir, container)
+                topaz.upscale(
+                    tools,
+                    source,
+                    destination,
+                    model,
+                    plan_value,
+                    codec,
+                    quality,
+                    timeout=self.config.processing.timeout,
+                    logger=self.logger,
+                )
+            except UsageError as exc:
+                results.append(
+                    JobResult(
+                        source=source,
+                        status=STATUS_FAILED,
+                        reason=str(exc),
+                        seconds=time.time() - started,
+                    )
+                )
+                self.logger.error("%s", exc)
+                continue
+            results.append(
+                JobResult(
+                    source=source,
+                    status=STATUS_NEW,
+                    output=destination,
+                    seconds=time.time() - started,
+                )
+            )
+            self.logger.info("%s", format_result_line(results[-1]))
+        for line in format_summary(results):
+            self.logger.info("%s", line)
+        return exit_code(results)
+
+    def _validate_topaz(self) -> tuple[topaz.Tools, str, tuple[int, ...]]:
+        tools = topaz.find_tools(TOOL_ROOT, self.config.processing.topaz_path)
+        if tools is None:
+            raise UsageError(tr("tp.not_found"))
+        if topaz.ensure_licence(tools):
+            self.logger.info(tr("tp.licence_installed"))
+        model = topaz.normalise_model(self.config.processing.topaz_model)
+        if not topaz.weights_present(model, tools.model_dirs):
+            raise UsageError(
+                tr(
+                    "tp.no_weights",
+                    model=model,
+                    dirs=", ".join(str(item) for item in tools.model_dirs),
+                )
+            )
+        return tools, model, topaz.allowed_scales(model, tools.model_dirs)
+
+    def _topaz_plan(self, source: Path, tools: topaz.Tools, scales: tuple[int, ...]):
+        ffprobe = tools.ffprobe or self.config.comfy.ffprobe
+        if ffprobe is None:
+            raise UsageError(tr("tp.not_found"))
+        info = probe_video(Path(ffprobe), source)
+        if not info.width or not info.height:
+            raise UsageError(tr("j.no_video_stream", name=source.name))
+        return topaz.plan(
+            info.width,
+            info.height,
+            self._topaz_target_height(info.width, info.height),
+            scales,
+        )
+
+    def _topaz_target_height(self, width: int, height: int) -> int:
+        wanted = int(self.config.processing.topaz_height or 0)
+        if wanted > 0:
+            return wanted
+        factor = self.preset.factor if self.preset is not None else 2.0
+        return topaz.target_height_for(width, height, factor)
+
+    def _print_topaz_plan(
+        self,
+        tools: topaz.Tools,
+        model: str,
+        plans: list[tuple[Path, topaz.Plan]],
+    ) -> None:
+        scales = topaz.allowed_scales(model, tools.model_dirs)
+        self.sink.line(tr("j.plan_header"))
+        self.sink.line(tr("tp.plan_engine", path=tools.ffmpeg))
+        self.sink.line(tr("tp.plan_model", model=model, scales=", ".join(map(str, scales))))
+        weights = next(
+            (
+                directory
+                for directory in tools.model_dirs
+                if topaz.weights_present(model, (directory,))
+            ),
+            None,
+        )
+        self.sink.line(
+            tr(
+                "tp.plan_weights",
+                state=(
+                    tr("tp.weights_ok", path=weights)
+                    if weights is not None
+                    else tr("tp.weights_missing")
+                ),
+            )
+        )
+        self.sink.line(
+            tr(
+                "j.plan_codec",
+                codec=resolve_codec(self.config.processing.codec),
+                container=resolve_container(self.config.processing.container),
+                quality=resolve_quality(self.config.processing.quality),
+            )
+        )
+        self.sink.line(tr("j.plan_output", path=self.output_dir))
+        self.sink.line(tr("j.plan_files", count=len(plans)))
+        for source, plan_value in plans:
+            self.sink.line(
+                tr(
+                    "tp.plan_target",
+                    src_w=plan_value.width,
+                    src_h=plan_value.height,
+                    out_w=plan_value.out_width,
+                    out_h=plan_value.out_height,
+                    factor=plan_value.factor,
+                )
+            )
+            self.sink.line(tr("j.plan_file_line", name=source.name, detail=""))
 
     def _validate_environment(self) -> None:
         if self.mode == "image":
