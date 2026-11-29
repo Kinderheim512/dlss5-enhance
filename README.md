@@ -84,13 +84,25 @@ libx264/libx265, and its hardware encoders refuse to open when `tvai_up` is
 upstream of them, so a job runs in **two passes**: Topaz writes a ProRes master,
 then a second ffmpeg turns that into the codec you asked for.
 
-| Model | Use it for |
-|---|---|
-| `prob-4` — Proteus | **default**: cleans, denoises and upscales |
-| `rhea-1` — Rhea | more fine detail, slower |
-| `iris-3` — Iris | faces, close-ups |
-| `nyx-3` — Nyx | denoise mostly, upscales little |
-| `ghq-5` — Gaia HQ | rendered 3D and animation |
+| Model | Scales | Use it for |
+|---|---|---|
+| `prob-4` — **Proteus** | x1, x2, x4 | **default**: reverses compression, removes noise, recovers detail and sharpens. The only one with tuning sliders |
+| `rhea-1` — **Rhea** | x1, x2, x4 | medium-quality sources: keeps more fine detail than Proteus, runs slower |
+| `iris-3` — **Iris** | x1, x2, x4 | low-quality sources, especially faces and close-ups |
+| `nyx-3` — **Nyx** | x1, x2 | denoises only: clean a noisy source, do not expect it to enlarge |
+| `ghq-5` — **Gaia** | x1, x2, x4 | already-clean sources: 3D renders and animation |
+
+The dropdown shows those names and what they are for, and the line underneath
+adds the scales and whether the weights are ready. On the command line:
+
+```bat
+DLSS5-Enhance.exe --cli --list-models     :: name, use, scales, weights state
+DLSS5-Enhance.exe --cli --fetch-models    :: download the missing weights
+```
+
+`--fetch-models` pushes one synthetic frame through each model that has no
+weights yet, which is what makes Topaz download them. `make-portable-topaz.cmd`
+then copies all of them into `topaz\`.
 
 Topaz only accepts **integer** multipliers (Proteus: 1, 2 or 4). The tool picks
 the largest one that does not exceed your target, then finishes with a lanczos
@@ -318,6 +330,8 @@ DLSS5-Enhance.exe --cli --lang fr --preset x3 video.mp4
 | `--topaz-model <M>` | `prob-4` (default), `rhea-1`, `iris-3`, `nyx-3`, `ghq-5` |
 | `--topaz-path <dir>` | folder (or `ffmpeg.exe`) of Topaz Video AI |
 | `--topaz-height <px>` | target height (default: the preset's upscaling factor) |
+| `--list-models` | list the Topaz models, their use, scales and weights state |
+| `--fetch-models` | download the weights of the Topaz models that lack them |
 | `--upscale <mode>` | 1x, 1.5x, 1.724x, 2x, 3x (or a bare factor) |
 | `--model-preset <P>` | Default, J, K, L, M |
 | `--structure <n>` | local structure strength (0 to 2) |

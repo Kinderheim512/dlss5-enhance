@@ -58,7 +58,9 @@ class MediaTab:
         self.container_var = tk.StringVar()
         self.codec_var = tk.StringVar()
         self.engine_var = tk.StringVar(value=ENGINE_LABELS["dlss5"])
-        self.topaz_model_var = tk.StringVar(value=topaz.DEFAULT_MODEL)
+        self.topaz_model_var = tk.StringVar(
+            value=topaz.MODELS[topaz.DEFAULT_MODEL].display
+        )
         self.engine_box: ttk.Combobox | None = None
         self.topaz_model_box: ttk.Combobox | None = None
         self.dnd_ready = False
@@ -206,8 +208,8 @@ class MediaTab:
         self.topaz_model_box = ttk.Combobox(
             engine_row,
             state="disabled",
-            width=12,
-            values=list(topaz.MODELS),
+            width=38,
+            values=topaz.model_choices(),
             textvariable=self.topaz_model_var,
         )
         self.topaz_model_box.pack(side="left", padx=6)
@@ -217,12 +219,19 @@ class MediaTab:
         )
         self.app._t(self.engine_hint, "u.engine_hint")
         self.engine_hint.grid(row=5, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        self.topaz_hint = ttk.Label(
+            parent, foreground="#333333", wraplength=780, justify="left"
+        )
+        self.topaz_hint.grid(row=6, column=0, columnspan=3, sticky="w", pady=(2, 0))
 
     def engine_key(self) -> str:
         for key, label in ENGINE_LABELS.items():
             if label == self.engine_var.get():
                 return key
         return "dlss5"
+
+    def topaz_model_key(self) -> str:
+        return topaz.model_id(self.topaz_model_var.get()) or topaz.DEFAULT_MODEL
 
     def _on_engine(self, _event=None) -> None:
         self.refresh_engine()
@@ -233,8 +242,14 @@ class MediaTab:
             return
         topaz_on = self.engine_key() == "topaz"
         self.topaz_model_box.configure(state="readonly" if topaz_on else "disabled")
+        self.topaz_hint.configure(
+            text=topaz.describe(self.topaz_model_key(), self.app.topaz_model_dirs())
+            if topaz_on
+            else ""
+        )
         self.app._refresh_mode()
         self.app._refresh_banner()
+        self.app._refresh_settings_state()
 
     def _build_image_format(self, parent: ttk.Frame) -> None:
         """Images: the format belongs to the workflow, so it is shown, not chosen."""
@@ -434,6 +449,7 @@ class App:
         self._after_ids: list[str] = []
         self._closing = False
         self._checks: list = []
+        self._topaz_dirs: tuple[Path, ...] | None = None
 
         self._set_icon()
         self._build()
@@ -504,6 +520,9 @@ class App:
 
         self.notebook = ttk.Notebook(self.root)
         self.notebook.pack(fill="both", expand=True, padx=10, pady=8)
+        self.notebook.bind(
+            "<<NotebookTabChanged>>", lambda _event: self._refresh_settings_state()
+        )
         for kind in KINDS:
             frame = ttk.Frame(self.notebook, padding=8)
             self.notebook.add(frame, text=tr(f"u.tab.{kind}"))
@@ -549,8 +568,12 @@ class App:
         self._t(self.settings_hint, "u.settings_hint")
         self.settings_hint.pack(side="left")
 
+        self.settings_locked = ttk.Label(parent, foreground="#a05a00")
+        self._t(self.settings_locked, "u.settings_locked")
+
         body = ttk.Frame(parent)
         body.pack(fill="both", expand=True, pady=6)
+        self._settings_body = body
         body.columnconfigure(1, weight=1)
         for row, setting in enumerate(SETTINGS):
             self.setting_rows[setting.name] = self._build_setting_row(body, setting, row)
@@ -726,7 +749,8 @@ class App:
         video.codec_var.set(resolve_codec(self.settings.codec or "HEVC"))
         engine = self.config.processing.engine
         video.engine_var.set(ENGINE_LABELS.get(engine, ENGINE_LABELS["dlss5"]))
-        video.topaz_model_var.set(self.config.processing.topaz_model)
+        model = topaz.model_id(self.config.processing.topaz_model) or topaz.DEFAULT_MODEL
+        video.topaz_model_var.set(topaz.MODELS[model].display)
         video.refresh_engine()
         image = self.tabs["image"]
         stored_output = resolve_path(self.settings.image_output_dir, TOOL_ROOT)
@@ -877,7 +901,9 @@ class App:
                     ENGINE_LABELS.get(preset.engine, ENGINE_LABELS["dlss5"])
                 )
             if preset.topaz_model:
-                video.topaz_model_var.set(preset.topaz_model)
+                model = topaz.model_id(preset.topaz_model)
+                if model is not None:
+                    video.topaz_model_var.set(topaz.MODELS[model].display)
             video.refresh_engine()
         self._sync_preset_widgets()
         self._refresh_mode()
@@ -1081,7 +1107,7 @@ class App:
         self.settings.container = video.container_var.get() or None
         self.settings.codec = video.codec_var.get() or None
         self.settings.engine = video.engine_key()
-        self.settings.topaz_model = video.topaz_model_var.get() or None
+        self.settings.topaz_model = video.topaz_model_key()
         self.settings.preset = self.preset_var.get() or None
         self.settings.sources = [
             store_path(str(path), TOOL_ROOT) or str(path) for path in video.queue
@@ -1121,6 +1147,36 @@ class App:
     def _topaz_mode(self) -> bool:
         video = self.tabs.get("video")
         return video is not None and video.engine_key() == "topaz"
+
+    def topaz_model_dirs(self) -> tuple[Path, ...]:
+        """Where the Topaz models live, resolved once for the hint."""
+        if self._topaz_dirs is None:
+            configured = self.config.processing.topaz_path if self.config else None
+            tools = topaz.find_tools(TOOL_ROOT, configured)
+            self._topaz_dirs = tools.model_dirs if tools is not None else ()
+        return self._topaz_dirs
+
+    def _refresh_settings_state(self) -> None:
+        """The DLSS5 sliders are meaningless for Topaz, but still serve Images."""
+        locked = self._topaz_mode() and self._current_kind() == "video"
+        for widgets in self.setting_rows.values():
+            for widget in widgets:
+                if not isinstance(widget, (ttk.Scale, ttk.Combobox, ttk.Checkbutton)):
+                    continue
+                if locked:
+                    widget.configure(state="disabled")
+                elif isinstance(widget, ttk.Combobox):
+                    widget.configure(state="readonly")
+                else:
+                    widget.configure(state="normal")
+        for widget in (self.reload_button, self.advanced_check):
+            widget.configure(state="disabled" if locked else "normal")
+        if locked:
+            self.settings_locked.pack(
+                fill="x", pady=(4, 0), before=self._settings_body
+            )
+        else:
+            self.settings_locked.pack_forget()
 
     def _refresh_banner(self) -> None:
         """The Topaz engine needs neither ComfyUI nor the DLSS5 node."""
@@ -1202,7 +1258,7 @@ class App:
             "container": tab.container_var.get(),
             "codec": tab.codec_var.get(),
             "engine": tab.engine_key(),
-            "topaz_model": tab.topaz_model_var.get(),
+            "topaz_model": tab.topaz_model_key(),
             "preset": self.preset_var.get(),
             "settings": self._settings_overrides(),
             "check_only": bool(check_only),

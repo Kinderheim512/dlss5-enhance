@@ -72,6 +72,61 @@ class ModelTests(unittest.TestCase):
             self.assertFalse(topaz.weights_present("rhea-1", (base,)))
 
 
+class CatalogueTests(unittest.TestCase):
+    def test_every_model_has_a_real_name_and_a_summary(self):
+        for model in topaz.MODELS.values():
+            self.assertTrue(model.label)
+            self.assertTrue(model.summary)
+            self.assertTrue(model.detail)
+            self.assertIn(model.label, model.display)
+
+    def test_the_dropdown_order_starts_with_the_default(self):
+        choices = topaz.model_choices()
+        self.assertEqual(choices[0], topaz.MODELS[topaz.DEFAULT_MODEL].display)
+
+    def test_the_id_is_recovered_from_any_form(self):
+        self.assertEqual(topaz.model_id("prob-4"), "prob-4")
+        self.assertEqual(topaz.model_id("Proteus"), "prob-4")
+        self.assertEqual(
+            topaz.model_id("Rhea — medium quality, more detail"), "rhea-1"
+        )
+        self.assertIsNone(topaz.model_id("nope"))
+
+    def test_describe_mentions_scales_and_weights(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            text = topaz.describe("prob-4", (base,))
+            self.assertIn("All-round", text)
+            self.assertIn("x2", text)
+            self.assertIn("missing", text)
+            (base / "prob-v4-fp32.tz").write_bytes(b"x")
+            self.assertIn("ready", topaz.describe("prob-4", (base,)))
+
+
+class FetchTests(unittest.TestCase):
+    def test_only_the_missing_models_are_fetched(self):
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "prob-v4-fp32.tz").write_bytes(b"x")
+            tools = topaz.Tools(ffmpeg=Path("ffmpeg.exe"), ffprobe=None, model_dirs=(base,))
+            calls = []
+
+            def fake(command, timeout=0):
+                calls.append(command)
+                (base / "rhea-v1-fp32.tz").write_bytes(b"x")
+                return type("Result", (), {"returncode": 0, "stderr": ""})()
+
+            with mock.patch.object(topaz, "run_hidden", fake):
+                results = topaz.fetch_models(tools, ["prob-4", "rhea-1"])
+
+            self.assertEqual(len(calls), 1)
+            self.assertIn("model=rhea-1", " ".join(calls[0]))
+            self.assertTrue(results["prob-4"])
+            self.assertTrue(results["rhea-1"])
+
+
 class CommandTests(unittest.TestCase):
     def plan_value(self):
         return topaz.plan(480, 270, 540, (1, 2, 4))

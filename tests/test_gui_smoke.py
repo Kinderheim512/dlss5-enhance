@@ -453,7 +453,48 @@ class GuiSmokeTests(unittest.TestCase):
                 root.update()
                 video = app.tabs["video"]
                 self.assertEqual(video.engine_key(), "topaz")
-                self.assertEqual(video.topaz_model_var.get(), "rhea-1")
+                self.assertEqual(video.topaz_model_key(), "rhea-1")
+            finally:
+                app.shutdown()
+                root.destroy()
+
+    def test_the_model_dropdown_uses_real_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, app, _ = self._app(tmp)
+            try:
+                root.update()
+                video = app.tabs["video"]
+                values = list(video.topaz_model_box.cget("values"))
+                self.assertIn("Proteus — all-round, tuneable (default)", values)
+                self.assertIn("Gaia — high quality, 3D/animation", values)
+                video.engine_var.set(gui.ENGINE_LABELS["topaz"])
+                video.refresh_engine()
+                root.update()
+                self.assertIn("Proteus", video.topaz_hint.cget("text"))
+                self.assertIn("Scales", video.topaz_hint.cget("text"))
+            finally:
+                app.shutdown()
+                root.destroy()
+
+    def test_the_dlss5_settings_are_greyed_only_on_the_video_tab(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, app, _ = self._app(tmp)
+            try:
+                root.update()
+                app.notebook.select(0)
+                app.tabs["video"].engine_var.set(gui.ENGINE_LABELS["topaz"])
+                app.tabs["video"].refresh_engine()
+                root.update()
+                scale = app.setting_rows["local_structure_strength"][1]
+                self.assertEqual(str(scale["state"]), "disabled")
+                self.assertEqual(str(app.reload_button["state"]), "disabled")
+                self.assertTrue(app.settings_locked.winfo_manager())
+
+                app.notebook.select(1)
+                root.update()
+                self.assertEqual(str(scale["state"]), "normal")
+                self.assertEqual(str(app.reload_button["state"]), "normal")
+                self.assertFalse(app.settings_locked.winfo_manager())
             finally:
                 app.shutdown()
                 root.destroy()

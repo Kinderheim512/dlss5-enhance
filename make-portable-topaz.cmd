@@ -35,9 +35,9 @@ if errorlevel 8 (
 set "MODELS=%PROGRAMDATA%\Topaz Labs LLC\Topaz Video AI\models"
 if not exist "%MODELS%\prob-4.json" set "MODELS=%SRC%\models"
 
-echo === Copying the descriptors, the Proteus weights and the licence ===
+echo === Copying the descriptors, every model weight and the licence ===
 if exist "%MODELS%\*.json" copy /y "%MODELS%\*.json" "%DEST%\" >nul
-copy /y "%MODELS%\prob-v4-*.tz" "%DEST%\" >nul
+copy /y "%MODELS%\*.tz" "%DEST%\" >nul
 if exist "%MODELS%\Topaz.lic" copy /y "%MODELS%\Topaz.lic" "%DEST%\" >nul
 
 echo.

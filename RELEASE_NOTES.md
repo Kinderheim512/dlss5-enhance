@@ -1,14 +1,29 @@
-# dlss5-enhance 1.4.1
+# dlss5-enhance 1.4.2
 
 Upscale and enhance your videos and images on your own machine — with **NVIDIA
 DLSS 5** through ComfyUI, or with **Topaz Video AI** locally, without ComfyUI.
 
 ## Download
 
-- `DLSS5-Enhance-1.4.1.zip` — unzip it anywhere and run `DLSS5-Enhance.exe`.
+- `DLSS5-Enhance-1.4.2.zip` — unzip it anywhere and run `DLSS5-Enhance.exe`.
   This is the recommended download: the folder is portable, `config.yaml` and the
   example workflows are included.
 - `DLSS5-Enhance.exe` — the bare executable, if you already have the rest.
+
+## What's new in 1.4.2
+
+- **You can tell what you are picking.** The Topaz selector shows the real model
+  names and what they are for — *Proteus*, *Rhea*, *Iris*, *Nyx*, *Gaia* — with a
+  line underneath giving the full description, the scales it accepts and whether
+  its weights are ready.
+- **`--list-models` and `--fetch-models`.** The first prints the five models with
+  their use and weights state; the second downloads the missing weights (that is
+  what failed when a model other than Proteus was chosen).
+- **All five models ship in the portable folder**: `make-portable-topaz.cmd` now
+  copies every weight, not only Proteus.
+- **The DLSS 5 settings are greyed out while Topaz runs the Video tab**, with a
+  line explaining why. They come back when you switch to *Images*, which still
+  goes through the node.
 
 ## What's new in 1.4.1
 

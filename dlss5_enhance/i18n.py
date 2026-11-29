@@ -598,11 +598,20 @@ MESSAGES: dict[str, tuple[str, str]] = {
     ),
     "tp.no_weights": (
         "The weights for Topaz model {model} are missing (looked in {dirs}). "
-        "Run Topaz once so it downloads them, or copy them with "
-        "tools/make_portable_topaz.cmd.",
+        "Download them with --fetch-models, or copy the whole engine with "
+        "make-portable-topaz.cmd.",
         "Les poids du modèle Topaz {model} sont absents (cherchés dans {dirs}). "
-        "Lancez Topaz une fois pour qu'il les télécharge, ou copiez-les avec "
-        "tools/make_portable_topaz.cmd.",
+        "Téléchargez-les avec --fetch-models, ou copiez tout le moteur avec "
+        "make-portable-topaz.cmd.",
+    ),
+    "tp.weights_ok_short": ("ready", "présents"),
+    "tp.list_line": (
+        "{label} — {summary} | {scales} | weights: {state}",
+        "{label} — {summary} | {scales} | poids : {state}",
+    ),
+    "tp.fetched": (
+        "Topaz model {model}: weights {state}.",
+        "Modèle Topaz {model} : poids {state}.",
     ),
     "tp.failed": ("Topaz upscale failed: {error}", "L'upscale Topaz a échoué : {error}"),
     "tp.licence_installed": (
@@ -616,6 +625,12 @@ MESSAGES: dict[str, tuple[str, str]] = {
     "tp.software_fallback": (
         "Hardware encoding failed, retrying with the system ffmpeg.",
         "L'encodage matériel a échoué, nouvelle tentative avec le ffmpeg système.",
+    ),
+    "tp.preset_settings_ignored": (
+        "Preset {name} carries DLSS 5 settings: Topaz ignores them, only its "
+        "upscaling, codec and container are applied.",
+        "Le preset {name} porte des réglages DLSS 5 : Topaz les ignore, seuls son "
+        "upscaling, son codec et son conteneur sont appliqués.",
     ),
     "tp.images_unsupported": (
         "The Topaz engine handles videos only: use the DLSS 5 engine for images.",
@@ -893,6 +908,12 @@ MESSAGES: dict[str, tuple[str, str]] = {
     "u.engine_topaz": (
         "Topaz Video AI — model {model}",
         "Topaz Video AI — modèle {model}",
+    ),
+    "u.settings_locked": (
+        "The Topaz engine ignores these settings: they only apply to DLSS 5 "
+        "renders (the Images tab).",
+        "Le moteur Topaz ignore ces réglages : ils ne servent qu'aux rendus "
+        "DLSS 5 (l'onglet Images).",
     ),
     "u.reload_settings": ("Read the workflow again", "Relire le workflow"),
     "u.advanced": ("Advanced", "Avancé"),

@@ -28,12 +28,64 @@ APP_SUBDIR = "topaz"
 INSTALL_FOLDER = Path("Topaz Labs LLC") / "Topaz Video AI"
 LICENCE_NAME = "Topaz.lic"
 
-MODELS: dict[str, str] = {
-    "prob-4": "Proteus - general purpose: cleans, denoises and upscales. The default.",
-    "rhea-1": "Rhea - more fine detail, slower.",
-    "iris-3": "Iris - faces: prefer it on close-ups.",
-    "nyx-3": "Nyx - denoise mostly, upscales little.",
-    "ghq-5": "Gaia HQ - rendered 3D and animation.",
+@dataclass(frozen=True)
+class Model:
+    name: str
+    label: str
+    summary: str
+    detail: str
+
+    @property
+    def display(self) -> str:
+        return f"{self.label} — {self.summary}"
+
+
+MODELS: dict[str, Model] = {
+    "prob-4": Model(
+        name="prob-4",
+        label="Proteus",
+        summary="all-round, tuneable (default)",
+        detail=(
+            "All-round model: reverses compression, removes noise, recovers detail "
+            "and sharpens. The only one with tuning sliders."
+        ),
+    ),
+    "rhea-1": Model(
+        name="rhea-1",
+        label="Rhea",
+        summary="medium quality, more detail",
+        detail=(
+            "For medium-quality sources: keeps more fine detail than Proteus, "
+            "and runs slower."
+        ),
+    ),
+    "iris-3": Model(
+        name="iris-3",
+        label="Iris",
+        summary="low quality, faces",
+        detail=(
+            "For low-quality sources, especially faces and close-ups: rebuilds "
+            "features the encoder destroyed."
+        ),
+    ),
+    "nyx-3": Model(
+        name="nyx-3",
+        label="Nyx",
+        summary="denoise only (max x2)",
+        detail=(
+            "Denoises only and upscales at most 2x: use it to clean a noisy "
+            "source, not to enlarge it."
+        ),
+    ),
+    "ghq-5": Model(
+        name="ghq-5",
+        label="Gaia",
+        summary="high quality, 3D/animation",
+        detail=(
+            "For already-clean sources: 3D renders and animation. Adds detail "
+            "without trying to repair compression."
+        ),
+    ),
 }
 
 DEFAULT_MODEL = "prob-4"
@@ -173,13 +225,93 @@ def ensure_licence(tools: Tools) -> bool:
     return True
 
 
+def model_choices() -> list[str]:
+    """The dropdown entries: real name, then what the model is for."""
+    return [model.display for model in MODELS.values()]
+
+
+def model_id(value: object) -> str | None:
+    """Accept the id, the label or the full dropdown entry."""
+    text = str(value or "").strip()
+    if not text:
+        return None
+    lowered = text.lower()
+    if lowered in MODELS:
+        return lowered
+    for model in MODELS.values():
+        if lowered in (model.label.lower(), model.display.lower()):
+            return model.name
+    return None
+
+
 def normalise_model(value: object) -> str:
-    name = str(value or "").strip().lower()
-    if not name:
+    text = str(value or "").strip()
+    if not text:
         return DEFAULT_MODEL
-    if name not in MODELS:
-        raise UsageError(tr("tp.model_unknown", name=value, options=", ".join(MODELS)))
-    return name
+    found = model_id(text)
+    if found is None:
+        raise UsageError(
+            tr(
+                "tp.model_unknown",
+                name=value,
+                options=", ".join(model.label for model in MODELS.values()),
+            )
+        )
+    return found
+
+
+def describe(model: str, model_dirs: Iterable[Path] = ()) -> str:
+    """The full sentence plus the scales and the weights state."""
+    info = MODELS[model]
+    dirs = tuple(model_dirs)
+    scales = allowed_scales(model, dirs) if dirs else STATIC_SCALES.get(model, (1, 2))
+    text = (
+        f"{info.label}: {info.detail} "
+        f"Scales: {', '.join(f'x{scale}' for scale in scales)}."
+    )
+    if dirs:
+        state = tr("tp.weights_ok_short") if weights_present(model, dirs) else tr(
+            "tp.weights_missing"
+        )
+        text += f" Weights: {state}."
+    return text
+
+
+def fetch_models(
+    tools: Tools,
+    models: Iterable[str],
+    timeout: float = 900.0,
+) -> dict[str, bool]:
+    """Download a model's weights by pushing one synthetic frame through it."""
+    results: dict[str, bool] = {}
+    for name in models:
+        if weights_present(name, tools.model_dirs):
+            results[name] = True
+            continue
+        command = [
+            str(tools.ffmpeg),
+            "-hide_banner",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=size=320x240:rate=1",
+            "-frames:v",
+            "1",
+            "-vf",
+            f"tvai_up=model={name}:scale=2",
+            "-f",
+            "null",
+            "-",
+        ]
+        try:
+            result = run_hidden(command, timeout=timeout)
+        except (OSError, subprocess.TimeoutExpired):
+            results[name] = False
+            continue
+        results[name] = result.returncode == 0 and weights_present(name, tools.model_dirs)
+    return results
 
 
 def _weights_prefix(model: str) -> str:

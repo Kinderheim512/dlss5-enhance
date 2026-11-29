@@ -3,6 +3,23 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.4.2] - 2026-11-29
+
+### Added
+
+- **Real model names in the selector.** The Topaz dropdown shows *Proteus — all-round, tuneable (default)*, *Rhea — medium quality, more detail*, *Iris — low quality, faces*, *Nyx — denoise only (max x2)* and *Gaia — high quality, 3D/animation*, with a line underneath giving the full description, the scales and whether the weights are ready.
+- **`--list-models`** prints the five models with their use, scales and weights state; **`--fetch-models`** downloads the weights of the models that lack them.
+- `make-portable-topaz.cmd` now copies **every** model weight, not just Proteus, so the five models work offline from the portable folder.
+
+### Changed
+
+- **The DLSS5 settings are greyed out while the Topaz engine runs the Video tab**, with a line explaining that Topaz ignores them. Switching to *Images* (or back to DLSS 5) re-enables them, since images still go through the node.
+- A preset that carries `settings:` logs that Topaz ignores them and applies only its upscaling, codec and container.
+
+### Fixed
+
+- The "weights are missing" message pointed at a script path that does not exist; it now names `make-portable-topaz.cmd` and `--fetch-models`.
+
 ## [1.4.1] - 2026-11-29
 
 ### Added
@@ -220,6 +237,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - `dlss5-enhance.spec` and `build_exe.cmd` to build a single-file executable
   with PyInstaller.
 
+[1.4.2]: ../../releases/tag/v1.4.2
 [1.4.1]: ../../releases/tag/v1.4.1
 [1.4.0]: ../../releases/tag/v1.4.0
 [1.3.2]: ../../releases/tag/v1.3.2

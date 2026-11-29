@@ -137,6 +137,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="folder (or ffmpeg.exe) of Topaz Video AI",
     )
     parser.add_argument(
+        "--list-models",
+        dest="list_models",
+        action="store_true",
+        help="list the Topaz models, what they are for, and whether their weights are present",
+    )
+    parser.add_argument(
+        "--fetch-models",
+        dest="fetch_models",
+        action="store_true",
+        help="download the weights of every listed Topaz model",
+    )
+    parser.add_argument(
         "--topaz-height",
         dest="topaz_height",
         type=int,
@@ -328,6 +340,44 @@ def _configure_streams() -> None:
             stream.reconfigure(encoding="utf-8", errors="replace")
 
 
+def _models_command(args, config, sink, logger) -> int:
+    """--list-models / --fetch-models: the Topaz catalogue and its weights."""
+    from . import topaz
+
+    tools = topaz.find_tools(TOOL_ROOT, config.processing.topaz_path)
+    if tools is None:
+        print(tr("n.error", message=tr("tp.not_found")), file=sys.stderr)
+        return EXIT_USAGE
+    if args.fetch_models:
+        results = topaz.fetch_models(tools, list(topaz.MODELS))
+        for name, ok in results.items():
+            logger.info(
+                tr(
+                    "tp.fetched",
+                    model=topaz.MODELS[name].label,
+                    state=(
+                        tr("tp.weights_ok_short") if ok else tr("tp.weights_missing")
+                    ),
+                )
+            )
+    for name, model in topaz.MODELS.items():
+        scales = topaz.allowed_scales(name, tools.model_dirs)
+        sink.line(
+            tr(
+                "tp.list_line",
+                label=model.label,
+                summary=model.summary,
+                scales=", ".join(f"x{scale}" for scale in scales),
+                state=(
+                    tr("tp.weights_ok_short")
+                    if topaz.weights_present(name, tools.model_dirs)
+                    else tr("tp.weights_missing")
+                ),
+            )
+        )
+    return 0
+
+
 def _remember_port(orchestrator, config, settings, settings_path) -> None:
     """Remember a fallback port so the next run reuses that server."""
     port = getattr(orchestrator.server, "port", None)
@@ -386,6 +436,9 @@ def run_cli(argv: Sequence[str]) -> int:
         for line in describe_presets(config.presets):
             sink.line(line)
         return 0
+
+    if args.list_models or args.fetch_models:
+        return _models_command(args, config, sink, logger)
 
     try:
         sources, folder_mode = resolve_sources_from_args(args, config)

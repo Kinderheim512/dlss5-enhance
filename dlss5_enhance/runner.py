@@ -157,6 +157,10 @@ class Orchestrator:
         if self.mode == "image":
             raise UsageError(tr("tp.images_unsupported"))
         tools, model, scales = self._validate_topaz()
+        if self.preset is not None and self.preset.settings:
+            self.logger.warning(
+                tr("tp.preset_settings_ignored", name=self.preset.name)
+            )
         self.output_dir = self.config.processing.output
         if self.output_dir is None:
             raise UsageError(tr("j.no_output_dir"))
