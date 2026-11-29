@@ -163,8 +163,13 @@ class GuiSmokeTests(unittest.TestCase):
             try:
                 root.update()
                 video = app.tabs["video"]
-                self.assertEqual(video.output_var.get(), str(base / "sorties"))
-                self.assertEqual(video.workflow_var.get(), str(base / "mon_workflow.json"))
+                self.assertEqual(
+                    Path(video.output_var.get()).resolve(), (base / "sorties").resolve()
+                )
+                self.assertEqual(
+                    Path(video.workflow_var.get()).resolve(),
+                    (base / "mon_workflow.json").resolve(),
+                )
                 self.assertEqual(video.container_var.get(), "MKV")
                 self.assertEqual(video.codec_var.get(), "HEVC")
                 self.assertEqual(app.tabs["image"].image_format_value.cget("text"), "avif")

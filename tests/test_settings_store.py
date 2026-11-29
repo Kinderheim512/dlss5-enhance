@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -65,6 +66,7 @@ class RoundTripTests(unittest.TestCase):
             payload = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(payload, {"language": "en"})
 
+    @unittest.skipUnless(os.name == "nt", "a missing drive letter is Windows-only")
     def test_unwritable_path_returns_none(self):
         missing_drive = Path("Q:/nowhere/settings.json")
         self.assertIsNone(save_settings(AppSettings(language="fr"), path=missing_drive))

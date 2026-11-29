@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from typing import Any
 
@@ -14,10 +15,11 @@ def hidden_kwargs() -> dict[str, Any]:
     """Windows flags that keep a child process invisible.
 
     `CREATE_NO_WINDOW` hides the console of a console-subsystem child, and the
-    `STARTUPINFO` covers the children that create their own window.
+    `STARTUPINFO` covers the children that create their own window. On other
+    platforms `creationflags` is not a valid argument, so nothing is added.
     """
-    if not hasattr(subprocess, "STARTUPINFO"):
-        return {"creationflags": CREATE_NO_WINDOW}
+    if os.name != "nt" or not hasattr(subprocess, "STARTUPINFO"):
+        return {}
     info = subprocess.STARTUPINFO()
     info.dwFlags |= STARTF_USESHOWWINDOW
     info.wShowWindow = SW_HIDE

@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -46,6 +47,7 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(config.workflow.path, base / "mes_workflows" / "du_jour.json")
         self.assertEqual(config.log_dir, base / "mes_logs")
 
+    @unittest.skipUnless(os.name == "nt", "Windows path semantics")
     def test_absolute_paths_are_kept(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -90,6 +92,7 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(config.comfy.ws_url, "ws://127.0.0.1:8188/ws")
         self.assertFalse(config.installed)
 
+    @unittest.skipUnless(os.name == "nt", "Windows path semantics")
     def test_server_command_uses_the_configured_interpreter(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -208,8 +211,12 @@ class ConfigTests(unittest.TestCase):
                 f"comfy:\n  root: {base}\n  ffmpeg: my-ffmpeg.exe\n", encoding="utf-8"
             )
             config = load_config(path=base / "config.yaml")
-            self.assertEqual(config.comfy.ffmpeg, mine)
+            self.assertTrue(
+                os.path.samefile(config.comfy.ffmpeg, mine),
+                f"{config.comfy.ffmpeg} != {mine}",
+            )
 
+    @unittest.skipUnless(os.name == "nt", "the Downloads fallback is Windows-shaped")
     def test_output_defaults_to_downloads_and_workflow_to_the_example(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
