@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Any
 
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 from .errors import ComfyError
 from .i18n import tr
@@ -15,16 +17,41 @@ HISTORY_SUCCESS = "success"
 HISTORY_ERROR = "error"
 HISTORY_RUNNING = "running"
 
+RETRY_STATUSES = (429, 502, 503, 504)
+
+
+def _session() -> requests.Session:
+    """Retry the idempotent calls: a hiccup must not fail a whole job.
+
+    POSTs are never retried: `/prompt` is not idempotent and a retry would
+    submit the same job twice.
+    """
+    session = requests.Session()
+    retry = Retry(
+        total=2,
+        connect=2,
+        read=1,
+        backoff_factor=0.5,
+        status_forcelist=RETRY_STATUSES,
+        allowed_methods=frozenset({"GET"}),
+        raise_on_status=False,
+    )
+    adapter = HTTPAdapter(max_retries=retry)
+    session.mount("http://", adapter)
+    session.mount("https://", adapter)
+    return session
+
 
 class ComfyClient:
     def __init__(self, base_url: str, timeout: float = 15.0) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
+        self.session = _session()
 
     def system_stats(self) -> dict[str, Any]:
         """GET /system_stats; raises ComfyError when the server does not answer."""
         try:
-            response = requests.get(f"{self.base_url}/system_stats", timeout=self.timeout)
+            response = self.session.get(f"{self.base_url}/system_stats", timeout=self.timeout)
         except requests.RequestException as exc:
             raise ComfyError(tr("c.unreachable", url=self.base_url, error=exc)) from exc
         if response.status_code != 200:
@@ -43,7 +70,7 @@ class ComfyClient:
 
     def object_info(self, class_type: str) -> dict[str, Any] | None:
         try:
-            response = requests.get(
+            response = self.session.get(
                 f"{self.base_url}/object_info/{class_type}", timeout=self.timeout
             )
         except requests.RequestException as exc:
@@ -63,7 +90,9 @@ class ComfyClient:
         """POST /prompt and return the prompt_id."""
         payload = {"prompt": prompt, "client_id": client_id}
         try:
-            response = requests.post(f"{self.base_url}/prompt", json=payload, timeout=self.timeout)
+            response = self.session.post(
+                f"{self.base_url}/prompt", json=payload, timeout=self.timeout
+            )
         except requests.RequestException as exc:
             raise ComfyError(tr("c.submit_failed", url=self.base_url, error=exc)) from exc
 
@@ -90,7 +119,7 @@ class ComfyClient:
     def history(self, prompt_id: str) -> dict[str, Any] | None:
         """GET /history/{prompt_id}; None while the entry does not exist yet."""
         try:
-            response = requests.get(
+            response = self.session.get(
                 f"{self.base_url}/history/{prompt_id}", timeout=self.timeout
             )
         except requests.RequestException as exc:
@@ -117,7 +146,7 @@ class ComfyClient:
         source = Path(path)
         try:
             with source.open("rb") as handle:
-                response = requests.post(
+                response = self.session.post(
                     f"{self.base_url}/upload/image",
                     files={"image": (source.name, handle, "application/octet-stream")},
                     data={"type": type_, "subfolder": subfolder, "overwrite": "true"},
@@ -141,7 +170,7 @@ class ComfyClient:
         """GET /internal/files/output: the file names in the output folder."""
         _ = subfolder  # the route lists the output root only
         try:
-            response = requests.get(
+            response = self.session.get(
                 f"{self.base_url}/internal/files/output", timeout=self.timeout
             )
         except requests.RequestException as exc:
@@ -172,7 +201,7 @@ class ComfyClient:
         if subfolder:
             params["subfolder"] = subfolder
         try:
-            response = requests.get(
+            response = self.session.get(
                 f"{self.base_url}/view", params=params, timeout=max(self.timeout, 120.0)
             )
         except requests.RequestException as exc:
@@ -184,7 +213,7 @@ class ComfyClient:
     def folder_paths(self) -> dict[str, Any]:
         """GET /internal/folder_paths: where ComfyUI reads and writes files."""
         try:
-            response = requests.get(
+            response = self.session.get(
                 f"{self.base_url}/internal/folder_paths", timeout=self.timeout
             )
         except requests.RequestException as exc:
@@ -207,7 +236,7 @@ class ComfyClient:
 
     def queue_state(self) -> dict[str, Any]:
         try:
-            response = requests.get(f"{self.base_url}/queue", timeout=self.timeout)
+            response = self.session.get(f"{self.base_url}/queue", timeout=self.timeout)
         except requests.RequestException as exc:
             raise ComfyError(tr("c.unreachable", url=self.base_url, error=exc)) from exc
         if response.status_code != 200:
@@ -221,7 +250,7 @@ class ComfyClient:
     def interrupt(self) -> bool:
         """POST /interrupt: ask ComfyUI to stop the running prompt."""
         try:
-            response = requests.post(f"{self.base_url}/interrupt", timeout=self.timeout)
+            response = self.session.post(f"{self.base_url}/interrupt", timeout=self.timeout)
         except requests.RequestException:
             return False
         return response.status_code == 200

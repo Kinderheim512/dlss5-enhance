@@ -3,6 +3,47 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] - 2026-11-29
+
+### Added
+
+- **`--diagnostics`** writes one zip with the versions, the installation checks,
+  the configuration and the last logs — with the home directory redacted — ready
+  to attach to a bug report.
+- **`--topaz-timeout`** (default 4 h per pass). Topaz runs were killed by the
+  20-minute DLSS 5 timeout, on clips that simply needed longer.
+- **Live progress for the Topaz engine**: both passes report the percentage and
+  an ETA, and **Cancel** now really stops the running ffmpeg instead of waiting
+  for the current file.
+- **CI**: `ruff` and the test suite run on Windows and Linux for every push.
+- A version resource in the executable: Windows shows `1.5.0` and the product
+  name in the file properties.
+
+### Security
+
+- **Zip-slip closed**: an archive member that resolves outside the destination
+  is refused, and the extracted size is capped.
+- `7zr.exe` is downloaded with its SHA-256 pinned, and the node archive can be
+  pinned to a commit with `NODE_PIN`.
+- The node's runtime installer now runs with a timeout.
+
+### Changed
+
+- **`--doctor` follows the engine**: with `engine: topaz` it checks Topaz, its
+  model weights and the disk, instead of reporting ComfyUI as missing.
+- Logs rotate (10 MB, three backups) instead of growing forever.
+- Configuration is validated: port outside 1–65535, negative `max_frames`,
+  `max_restarts` or `topaz_height`, and non-positive timeouts are refused with a
+  clear message.
+- HTTP GETs are retried twice on 429/502/503/504; `POST /prompt` is never
+  retried, so a job cannot be submitted twice.
+
+### Fixed
+
+- The `j.stray_workers` message existed in the code but not in the catalogue, so
+  the log showed the raw key after a crash.
+- A test now fails when a `tr("…")` key is missing from the catalogue.
+
 ## [1.4.2] - 2026-11-29
 
 ### Added
@@ -237,6 +278,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - `dlss5-enhance.spec` and `build_exe.cmd` to build a single-file executable
   with PyInstaller.
 
+[1.5.0]: ../../releases/tag/v1.5.0
 [1.4.2]: ../../releases/tag/v1.4.2
 [1.4.1]: ../../releases/tag/v1.4.1
 [1.4.0]: ../../releases/tag/v1.4.0

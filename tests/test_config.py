@@ -101,6 +101,30 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(command[0], "D:\\tools\\python.exe")
         self.assertIn("9000", command)
 
+    def test_an_impossible_port_is_refused(self):
+        from dlss5_enhance.errors import UsageError
+
+        for port in (0, 70000):
+            with tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                (base / "config.yaml").write_text(
+                    f"comfy:\n  port: {port}\n", encoding="utf-8"
+                )
+                with self.assertRaises(UsageError):
+                    load_config(path=base / "config.yaml", detect_comfy=False)
+
+    def test_negative_numbers_are_refused(self):
+        from dlss5_enhance.errors import UsageError
+
+        for key in ("max_frames", "max_restarts", "topaz_height"):
+            with tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                (base / "config.yaml").write_text(
+                    f"processing:\n  {key}: -1\n", encoding="utf-8"
+                )
+                with self.assertRaises(UsageError):
+                    load_config(path=base / "config.yaml", detect_comfy=False)
+
     def test_a_dead_comfy_root_is_ignored(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

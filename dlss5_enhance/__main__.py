@@ -154,6 +154,12 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         help="target height in pixels (default: the preset's upscaling factor)",
     )
+    parser.add_argument(
+        "--topaz-timeout",
+        dest="topaz_timeout",
+        type=float,
+        help="per-pass timeout in seconds for the Topaz engine (default 14400)",
+    )
     parser.add_argument("--workflow", help="path to the API-format workflow JSON")
     parser.add_argument("--extensions", help="comma-separated list, default mp4,mov,mkv,webm")
     parser.add_argument("--timeout", type=float, help="per-file timeout in seconds")
@@ -230,6 +236,14 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="open the graphical interface (default with no argument)",
     )
+    parser.add_argument(
+        "--diagnostics",
+        nargs="?",
+        const="",
+        default=None,
+        metavar="ZIP",
+        help="write a diagnostic archive (versions, checks, logs, config) and exit",
+    )
     parser.add_argument("--verbose", action="store_true", help="DEBUG level in the log file")
     parser.add_argument("--quiet", action="store_true", help="console shows errors only")
     parser.add_argument("--version", action="version", version=f"dlss5-enhance {__version__}")
@@ -282,6 +296,7 @@ def overrides_from_args(args: argparse.Namespace) -> dict[str, Any]:
             str(Path(args.topaz_path).expanduser().resolve()) if args.topaz_path else None
         ),
         "topaz_height": args.topaz_height,
+        "topaz_timeout": args.topaz_timeout,
         "timeout": args.timeout,
     }
     run = {
@@ -439,6 +454,13 @@ def run_cli(argv: Sequence[str]) -> int:
 
     if args.list_models or args.fetch_models:
         return _models_command(args, config, sink, logger)
+
+    if args.diagnostics is not None:
+        from .diagnostics import export, summary
+
+        target = Path(args.diagnostics) if args.diagnostics else None
+        sink.line(summary(export(config, target)))
+        return 0
 
     try:
         sources, folder_mode = resolve_sources_from_args(args, config)

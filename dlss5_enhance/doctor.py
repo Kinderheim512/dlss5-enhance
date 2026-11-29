@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import installer
+from .app_paths import TOOL_ROOT
 from .config import Config, derive_python, load_config
 from .i18n import tr
 from .settings_store import AppSettings, save_settings, store_path
@@ -88,6 +89,29 @@ def check_ffmpeg(config: Config) -> Check:
     return Check("d.ffmpeg", OK, tr("d.ffmpeg_ok", path=ffmpeg))
 
 
+def check_topaz(config: Config) -> Check:
+    """The Topaz engine needs neither ComfyUI nor the DLSS5 node."""
+    from . import topaz
+
+    tools = topaz.find_tools(TOOL_ROOT, config.processing.topaz_path)
+    if tools is None:
+        return Check("d.topaz", MISSING, tr("d.topaz_missing"))
+    return Check("d.topaz", OK, tr("d.topaz_ok", path=tools.ffmpeg))
+
+
+def check_topaz_model(config: Config) -> Check:
+    from . import topaz
+
+    tools = topaz.find_tools(TOOL_ROOT, config.processing.topaz_path)
+    if tools is None:
+        return Check("d.topaz_model", MISSING, tr("d.topaz_missing"))
+    model = topaz.normalise_model(config.processing.topaz_model)
+    label = topaz.MODELS[model].label
+    if not topaz.weights_present(model, tools.model_dirs):
+        return Check("d.topaz_model", MISSING, tr("d.topaz_model_missing", model=label))
+    return Check("d.topaz_model", OK, tr("d.topaz_model_ok", model=label))
+
+
 def check_disk(config: Config) -> Check:
     target = config.comfy.root or Path.home()
     try:
@@ -102,6 +126,13 @@ def check_disk(config: Config) -> Check:
 
 
 def run_checks(config: Config) -> list[Check]:
+    if config.processing.engine == "topaz":
+        return [
+            check_gpu(),
+            check_topaz(config),
+            check_topaz_model(config),
+            check_disk(config),
+        ]
     return [
         check_gpu(),
         check_comfyui(config),
@@ -112,17 +143,25 @@ def run_checks(config: Config) -> list[Check]:
     ]
 
 
-def report(config: Config, sink) -> int:
-    """Print the checklist; 0 when everything is in place."""
+def report_lines(config: Config) -> list[str]:
+    """The same checklist as text, for the diagnostic archive."""
     checks = run_checks(config)
-    sink.line(tr("d.header"))
+    lines = [tr("d.header")]
     for check in checks:
         status = tr(STATUS_KEYS[check.status])
         detail = f" — {check.detail}" if check.detail else ""
-        sink.line(tr("d.line", status=status, label=tr(check.key), detail=detail))
+        lines.append(tr("d.line", status=status, label=tr(check.key), detail=detail))
     ready = all(check.ok for check in checks)
-    sink.line(tr("d.ready") if ready else tr("d.not_ready"))
-    return 0 if ready else 1
+    lines.append(tr("d.ready") if ready else tr("d.not_ready"))
+    return lines
+
+
+def report(config: Config, sink) -> int:
+    """Print the checklist; 0 when everything is in place."""
+    lines = report_lines(config)
+    for line in lines:
+        sink.line(line)
+    return 0 if lines and lines[-1] == tr("d.ready") else 1
 
 
 def _ask(question: str) -> bool:

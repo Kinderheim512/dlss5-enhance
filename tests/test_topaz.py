@@ -72,6 +72,51 @@ class ModelTests(unittest.TestCase):
             self.assertFalse(topaz.weights_present("rhea-1", (base,)))
 
 
+class ProgressTests(unittest.TestCase):
+    def test_the_ffmpeg_progress_block_is_parsed(self):
+        self.assertAlmostEqual(topaz._progress_seconds("out_time_us=1500000"), 1.5)
+        self.assertIsNone(topaz._progress_seconds("frame=12"))
+        self.assertIsNone(topaz._progress_seconds("out_time_us=oops"))
+
+    def test_both_passes_stream_their_progress(self):
+        plan_value = topaz.plan(480, 270, 540, (1, 2, 4))
+        first = topaz.build_first_pass(
+            Path("ffmpeg.exe"), Path("in.mp4"), Path("tmp.mov"), "prob-4", plan_value
+        )
+        second = topaz.build_second_pass(
+            Path("ffmpeg.exe"), Path("tmp.mov"), Path("out.mkv"), "H.264", "Best"
+        )
+        for command in (first, second):
+            self.assertIn("-progress", command)
+            self.assertIn("pipe:1", command)
+            self.assertIn("-nostats", command)
+
+    def test_cancellation_is_not_retried_with_the_system_ffmpeg(self):
+        from unittest import mock
+
+        plan_value = topaz.plan(480, 270, 540, (1, 2, 4))
+        tools = topaz.Tools(ffmpeg=Path("ffmpeg.exe"), ffprobe=None, model_dirs=())
+        calls = []
+
+        def fake_run(command, timeout, on_progress=None, cancelled=None):
+            calls.append(command)
+            raise topaz.TopazCancelled("stopped")
+
+        with mock.patch.object(topaz, "run", fake_run), self.assertRaises(
+            topaz.TopazCancelled
+        ):
+            topaz.upscale(
+                tools,
+                Path("in.mp4"),
+                Path("out.mkv"),
+                "prob-4",
+                plan_value,
+                "H.264",
+                "Best",
+            )
+        self.assertEqual(len(calls), 1)
+
+
 class CatalogueTests(unittest.TestCase):
     def test_every_model_has_a_real_name_and_a_summary(self):
         for model in topaz.MODELS.values():

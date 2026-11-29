@@ -167,13 +167,16 @@ class Orchestrator:
         codec = resolve_codec(self.config.processing.codec)
         container = resolve_container(self.config.processing.container)
         quality = resolve_quality(self.config.processing.quality)
-        plans = [(source, self._topaz_plan(source, tools, scales)) for source in sources]
+        plans = [
+            (source, self._topaz_plan(source, tools, scales), self._topaz_info(source, tools))
+            for source in sources
+        ]
         if self.check_only:
-            self._print_topaz_plan(tools, model, plans)
+            self._print_topaz_plan(tools, model, [(item[0], item[1]) for item in plans])
             return 0
         results: list[JobResult] = []
         total = len(plans)
-        for index, (source, plan_value) in enumerate(plans, start=1):
+        for index, (source, plan_value, info) in enumerate(plans, start=1):
             if self.cancelled():
                 results.extend(
                     self._abandon([item[0] for item in plans[index - 1 :]],
@@ -195,9 +198,31 @@ class Orchestrator:
                     plan_value,
                     codec,
                     quality,
-                    timeout=self.config.processing.timeout,
+                    timeout=self.config.processing.topaz_timeout,
                     logger=self.logger,
+                    on_progress=self._topaz_progress(
+                        index, total, source.name, info.duration
+                    ),
+                    cancelled=self.cancelled,
                 )
+            except topaz.TopazCancelled:
+                self.sink.clear()
+                self.logger.warning(tr("j.job_cancelled", name=source.name))
+                results.append(
+                    JobResult(
+                        source=source,
+                        status=REPORT_CANCELLED,
+                        reason=tr("t.status.cancelled"),
+                        seconds=time.time() - started,
+                    )
+                )
+                results.extend(
+                    self._abandon(
+                        [item[0] for item in plans[index:]],
+                        tr("j.abandoned_cancelled"),
+                    )
+                )
+                break
             except UsageError as exc:
                 results.append(
                     JobResult(
@@ -222,6 +247,34 @@ class Orchestrator:
             self.logger.info("%s", line)
         return exit_code(results)
 
+    def _topaz_progress(self, index: int, total: int, name: str, duration: float | None):
+        """Live progress for one file; the CLI only logs every 10 %."""
+
+        last = {"milestone": -1}
+
+        def render(pass_number: int, seconds: float) -> None:
+            if duration:
+                ratio = min(1.0, seconds / duration)
+                text = (
+                    f"[{index}/{total}] {name}  pass {pass_number}/2  "
+                    f"{ratio * 100:5.1f}%  ETA {_clock(max(0.0, duration - seconds))}"
+                )
+            else:
+                ratio = 0.0
+                text = (
+                    f"[{index}/{total}] {name}  pass {pass_number}/2  "
+                    f"{_clock(seconds)}"
+                )
+            if self.sink.interactive:
+                self.sink.progress(text)
+                return
+            milestone = int(ratio * 10)
+            if milestone > last["milestone"]:
+                last["milestone"] = milestone
+                self.logger.info("%s", text)
+
+        return render
+
     def _validate_topaz(self) -> tuple[topaz.Tools, str, tuple[int, ...]]:
         tools = topaz.find_tools(TOOL_ROOT, self.config.processing.topaz_path)
         if tools is None:
@@ -239,13 +292,17 @@ class Orchestrator:
             )
         return tools, model, topaz.allowed_scales(model, tools.model_dirs)
 
-    def _topaz_plan(self, source: Path, tools: topaz.Tools, scales: tuple[int, ...]):
+    def _topaz_info(self, source: Path, tools: topaz.Tools) -> VideoInfo:
         ffprobe = tools.ffprobe or self.config.comfy.ffprobe
         if ffprobe is None:
             raise UsageError(tr("tp.not_found"))
         info = probe_video(Path(ffprobe), source)
         if not info.width or not info.height:
             raise UsageError(tr("j.no_video_stream", name=source.name))
+        return info
+
+    def _topaz_plan(self, source: Path, tools: topaz.Tools, scales: tuple[int, ...]):
+        info = self._topaz_info(source, tools)
         return topaz.plan(
             info.width,
             info.height,

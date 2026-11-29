@@ -184,6 +184,7 @@ class ProcessingConfig:
     topaz_model: str = "prob-4"
     topaz_path: Path | None = None
     topaz_height: int = 0
+    topaz_timeout: float = 14400.0
     timeout: float = 1200.0
     max_restarts: int = 3
 
@@ -266,6 +267,7 @@ def _defaults(base_dir: Path) -> dict[str, Any]:
             "topaz_model": "prob-4",
             "topaz_path": None,
             "topaz_height": 0,
+            "topaz_timeout": 14400,
             "timeout": 1200,
             "max_restarts": 3,
         },
@@ -443,6 +445,20 @@ def load_config(
     timeout = _as_float(processing.get("timeout", 1200), "processing.timeout")
     if timeout <= 0:
         raise UsageError(tr("g.timeout_positive"))
+    topaz_timeout = _as_float(
+        processing.get("topaz_timeout", 14400), "processing.topaz_timeout"
+    )
+    if topaz_timeout <= 0:
+        raise UsageError(tr("g.timeout_positive"))
+    max_frames = _as_int(processing.get("max_frames", 0), "processing.max_frames")
+    if max_frames < 0:
+        raise UsageError(tr("g.not_negative", key="processing.max_frames"))
+    max_restarts = _as_int(processing.get("max_restarts", 3), "processing.max_restarts")
+    if max_restarts < 0:
+        raise UsageError(tr("g.not_negative", key="processing.max_restarts"))
+    topaz_height = _as_int(processing.get("topaz_height", 0), "processing.topaz_height")
+    if topaz_height < 0:
+        raise UsageError(tr("g.not_negative", key="processing.topaz_height"))
 
     comfy_root = _resolve_path(comfy.get("root"), origin)
     if comfy_root is not None and not comfy_root.is_dir():
@@ -463,13 +479,19 @@ def load_config(
 
     node_settings = coerce_all(dict(raw.get("dlss5_settings") or {}))
     validate(node_settings)
+    port = _as_int(comfy.get("port", 8188), "comfy.port")
+    if not 1 <= port <= 65535:
+        raise UsageError(tr("g.port_range", port=port))
+    startup_timeout = _as_float(comfy.get("startup_timeout", 240), "comfy.startup_timeout")
+    if startup_timeout <= 0:
+        raise UsageError(tr("g.timeout_positive"))
     comfy_cfg = ComfyConfig(
         root=comfy_root,
         python=None if comfy_python is None else Path(comfy_python),
         server_module=str(comfy.get("server_module", "ComfyUI/main.py")),
         host=str(comfy.get("host", "127.0.0.1")),
-        port=_as_int(comfy.get("port", 8188), "comfy.port"),
-        startup_timeout=_as_float(comfy.get("startup_timeout", 240), "comfy.startup_timeout"),
+        port=port,
+        startup_timeout=startup_timeout,
         extra_model_paths_config=_resolve_path(comfy.get("extra_model_paths_config"), origin),
         ffmpeg=_bundled_tool(_resolve_path(comfy.get("ffmpeg"), origin), comfy_root, "ffmpeg"),
         ffprobe=_bundled_tool(_resolve_path(comfy.get("ffprobe"), origin), comfy_root, "ffprobe"),
@@ -509,7 +531,7 @@ def load_config(
             quality=str(processing.get("quality", "Auto")),
             codec=str(processing.get("codec", "HEVC")),
             container=str(processing.get("container", "MKV")),
-            max_frames=_as_int(processing.get("max_frames", 0), "processing.max_frames"),
+            max_frames=max_frames,
             copy_audio=_as_bool(processing.get("copy_audio", True), "processing.copy_audio"),
             verify_neural_rendering=_as_bool(
                 processing.get("verify_neural_rendering", True),
@@ -523,9 +545,10 @@ def load_config(
             engine=str(processing.get("engine") or "dlss5").strip().lower(),
             topaz_model=str(processing.get("topaz_model") or "prob-4").strip().lower(),
             topaz_path=_resolve_path(processing.get("topaz_path"), origin),
-            topaz_height=_as_int(processing.get("topaz_height", 0), "processing.topaz_height"),
+            topaz_height=topaz_height,
+            topaz_timeout=topaz_timeout,
             timeout=timeout,
-            max_restarts=_as_int(processing.get("max_restarts", 3), "processing.max_restarts"),
+            max_restarts=max_restarts,
         ),
         run=RunConfig(
             autostart=_as_bool(run_cfg.get("autostart", True), "run.autostart"),

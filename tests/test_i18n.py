@@ -13,6 +13,24 @@ from dlss5_enhance.i18n import (
 )
 
 
+class CoverageTests(unittest.TestCase):
+    """A typo in a key used to reach the interface as a raw identifier."""
+
+    def test_every_key_used_in_the_code_exists(self):
+        import pathlib
+        import re
+
+        root = pathlib.Path(__file__).resolve().parent.parent / "dlss5_enhance"
+        pattern = re.compile(r"""(?:\btr|_t)\(\s*["']([a-zA-Z0-9_.]+)["']""")
+        used: set[str] = set()
+        for path in root.glob("*.py"):
+            if path.name == "i18n.py":
+                continue
+            used |= set(pattern.findall(path.read_text(encoding="utf-8")))
+        missing = sorted(key for key in used if key not in MESSAGES)
+        self.assertEqual(missing, [])
+
+
 class CatalogTests(unittest.TestCase):
     def test_every_message_has_both_languages(self):
         missing = [

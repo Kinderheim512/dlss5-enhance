@@ -17,11 +17,19 @@ from .spawn import run_hidden
 
 COMFY_RELEASES_API = "https://api.github.com/repos/Comfy-Org/ComfyUI/releases/latest"
 COMFY_ASSET = "ComfyUI_windows_portable_nvidia.7z"
-NODE_ZIP = "https://github.com/Blueforcer/ComfyUI-DLSS5-Enhancer/archive/refs/heads/main.zip"
+NODE_REPO = "https://github.com/Blueforcer/ComfyUI-DLSS5-Enhancer"
+NODE_ZIP = f"{NODE_REPO}/archive/refs/heads/main.zip"
+#: Pin the node to a commit by putting its SHA here: the archive URL becomes
+#: immutable and a moved branch cannot change what gets installed.
+NODE_PIN: str | None = None
 NODE_DIR_NAME = "ComfyUI-DLSS5-Enhancer"
 NODE_REQUIREMENTS = ("numpy", "av")
 SEVEN_ZIP_URL = "https://www.7-zip.org/a/7zr.exe"
 SEVEN_ZIP_NAME = "7zr.exe"
+SEVEN_ZIP_SHA256 = "ad4c82fadcbdf93c03b4fc440f300509c7d60c5c2f4d183e35d9d70d6957037d"
+#: A single member above this, or a total above MAX_ARCHIVE_BYTES, is refused.
+MAX_MEMBER_BYTES = 2 * 1024 * 1024 * 1024
+MAX_ARCHIVE_BYTES = 12 * 1024 * 1024 * 1024
 RUNTIME_SCRIPT = "install_runtime.py"
 RUNTIME_FILES = (
     "nvngx.dll",
@@ -113,11 +121,17 @@ def download(
 
 
 def ensure_7zr(app_dir: Path, progress: ProgressFn | None = None) -> Path:
-    """The official standalone 7-Zip extractor, downloaded on demand."""
+    """The official standalone 7-Zip extractor, downloaded and verified."""
     target = Path(app_dir) / "tools" / SEVEN_ZIP_NAME
     if target.is_file():
         return target
-    return download(SEVEN_ZIP_URL, target, progress=progress, label=SEVEN_ZIP_NAME)
+    return download(
+        SEVEN_ZIP_URL,
+        target,
+        sha256=SEVEN_ZIP_SHA256,
+        progress=progress,
+        label=SEVEN_ZIP_NAME,
+    )
 
 
 def extract_7z(archive: Path, dest: Path, seven_zip: Path) -> None:
@@ -130,15 +144,32 @@ def extract_7z(archive: Path, dest: Path, seven_zip: Path) -> None:
 
 
 def extract_zip(archive: Path, dest: Path) -> None:
-    """Extract a GitHub zipball, dropping its top-level folder."""
-    dest = Path(dest)
+    """Extract a GitHub zipball, dropping its top-level folder.
+
+    Every member is confined to *dest*: an entry such as ``../../evil.py`` is
+    refused instead of being written outside the target (zip-slip), and the
+    sizes are capped so a crafted archive cannot fill the disk.
+    """
+    dest = Path(dest).resolve()
     dest.mkdir(parents=True, exist_ok=True)
+    total = 0
     with zipfile.ZipFile(archive) as bundle:
         for member in bundle.infolist():
             parts = Path(member.filename).parts[1:]
             if not parts:
                 continue
-            target = dest.joinpath(*parts)
+            if member.file_size > MAX_MEMBER_BYTES:
+                raise InstallError(
+                    f"{member.filename}: member too large ({member.file_size} bytes)"
+                )
+            total += member.file_size
+            if total > MAX_ARCHIVE_BYTES:
+                raise InstallError(f"{archive.name}: archive too large when extracted")
+            target = dest.joinpath(*parts).resolve()
+            if not target.is_relative_to(dest):
+                raise InstallError(
+                    f"refusing to extract outside {dest}: {member.filename}"
+                )
             if member.is_dir():
                 target.mkdir(parents=True, exist_ok=True)
                 continue
@@ -324,7 +355,10 @@ def install_node(comfy_root: Path, progress: ProgressFn | None = None) -> Path:
     if (target / "nodes" / "enhance_video.py").is_file():
         return target
     archive = comfy_root / "downloads" / "ComfyUI-DLSS5-Enhancer.zip"
-    download(NODE_ZIP, archive, progress=progress, label=NODE_DIR_NAME)
+    url = (
+        f"{NODE_REPO}/archive/{NODE_PIN}.zip" if NODE_PIN else NODE_ZIP
+    )
+    download(url, archive, progress=progress, label=NODE_DIR_NAME)
     if target.is_dir():
         shutil.rmtree(target)
     extract_zip(archive, target)
@@ -359,7 +393,7 @@ def install_runtime(
     else:
         command += ["--yes"]
         _progress(progress, "runtime", 0, 0)
-    result = run_hidden(command, cwd=str(node))
+    result = run_hidden(command, cwd=str(node), timeout=1800)
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip().splitlines()
         raise InstallError(detail[-1] if detail else "install_runtime.py failed")

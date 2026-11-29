@@ -1,5 +1,7 @@
 # dlss5-enhance
 
+[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+
 Upscale and enhance your videos and images on your own machine — with **NVIDIA
 DLSS 5** through ComfyUI, or with **Topaz Video AI** locally, without ComfyUI.
 One click or one command line.
@@ -330,8 +332,10 @@ DLSS5-Enhance.exe --cli --lang fr --preset x3 video.mp4
 | `--topaz-model <M>` | `prob-4` (default), `rhea-1`, `iris-3`, `nyx-3`, `ghq-5` |
 | `--topaz-path <dir>` | folder (or `ffmpeg.exe`) of Topaz Video AI |
 | `--topaz-height <px>` | target height (default: the preset's upscaling factor) |
+| `--topaz-timeout <s>` | per-pass timeout for the Topaz engine (default 14400) |
 | `--list-models` | list the Topaz models, their use, scales and weights state |
 | `--fetch-models` | download the weights of the Topaz models that lack them |
+| `--diagnostics [zip]` | write a diagnostic archive (versions, checks, logs, config) and exit |
 | `--upscale <mode>` | 1x, 1.5x, 1.724x, 2x, 3x (or a bare factor) |
 | `--model-preset <P>` | Default, J, K, L, M |
 | `--structure <n>` | local structure strength (0 to 2) |
@@ -480,9 +484,21 @@ processing:
 
 - `logs/dlss5-enhance-YYYYMMDD.log` — timestamped INFO/ERROR, one line per job
   with its file name and `prompt_id`; the submitted prompt is written at DEBUG
-  level (`--verbose`).
+  level (`--verbose`). A file is capped at 10 MB and rotated (three backups).
 - `logs/comfyui-server-YYYYMMDD.log` — stdout/stderr of the ComfyUI server the
   tool started.
+
+## Diagnostics
+
+When something goes wrong, one command gathers what a bug report needs:
+
+```bat
+DLSS5-Enhance.exe --cli --diagnostics report.zip
+```
+
+The archive holds `versions.txt` (app, Python, engine, paths), `checks.txt` (the
+`--doctor` checklist), `config.yaml` and the last eight logs. Your home directory
+is replaced by `~` before anything is written.
 
 ## Build from source
 
@@ -502,7 +518,7 @@ Tests and lint:
 ruff check .
 ```
 
-281 unit tests cover translations, configuration precedence, presets (shipped
+298 unit tests cover translations, configuration precedence, presets (shipped
 and user-made) and the DLSS5 settings table, workflow injection, cache-hit
 detection, output probing, the file queue, settings storage, port fallback,
 source upload and result staging, image formats and the pre-flight plan, the

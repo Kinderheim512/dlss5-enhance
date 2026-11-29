@@ -6,10 +6,14 @@ import contextlib
 import logging
 import sys
 from datetime import datetime
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 LOG_NAME = "dlss5-enhance"
 FORMAT = "%(asctime)s %(levelname)-7s %(message)s"
+#: A day's log is capped, then rotated: four files at most per day.
+MAX_LOG_BYTES = 10 * 1024 * 1024
+LOG_BACKUPS = 3
 DATEFMT = "%Y-%m-%d %H:%M:%S"
 
 
@@ -102,7 +106,12 @@ def setup_logging(
 
     formatter = logging.Formatter(FORMAT, datefmt=DATEFMT)
 
-    file_handler = logging.FileHandler(log_path, encoding="utf-8")
+    file_handler = RotatingFileHandler(
+        log_path,
+        maxBytes=MAX_LOG_BYTES,
+        backupCount=LOG_BACKUPS,
+        encoding="utf-8",
+    )
     file_handler.setLevel(getattr(logging, level, logging.INFO))
     file_handler.setFormatter(formatter)
     logger.addHandler(file_handler)

@@ -8,11 +8,12 @@ then a second ffmpeg turns that into the requested codec.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import subprocess
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -89,6 +90,14 @@ MODELS: dict[str, Model] = {
 }
 
 DEFAULT_MODEL = "prob-4"
+
+
+class TopazCancelled(UsageError):
+    """The user stopped the pass."""
+
+
+class TopazTimeout(UsageError):
+    """One pass exceeded its own budget."""
 
 STATIC_SCALES: dict[str, tuple[int, ...]] = {
     "prob-4": (1, 2, 4),
@@ -398,6 +407,9 @@ def filter_chain(model: str, plan_value: Plan, estimate: int = 20) -> str:
     )
 
 
+PROGRESS_FLAGS = ["-progress", "pipe:1", "-nostats"]
+
+
 def build_first_pass(
     ffmpeg: Path,
     source: Path,
@@ -410,6 +422,7 @@ def build_first_pass(
         str(ffmpeg),
         "-hide_banner",
         "-y",
+        *PROGRESS_FLAGS,
         "-i",
         str(source),
         "-vf",
@@ -454,6 +467,7 @@ def build_second_pass(
         str(ffmpeg),
         "-hide_banner",
         "-y",
+        *PROGRESS_FLAGS,
         "-i",
         str(temporary),
         *_encoder_args(codec, quality, software),
@@ -482,11 +496,74 @@ def system_ffmpeg() -> Path | None:
     return Path(found) if found else None
 
 
-def run(command: list[str], timeout: float) -> subprocess.CompletedProcess:
+def _progress_seconds(line: str) -> float | None:
+    """ffmpeg writes `out_time_us=1234567` in its progress block."""
+    if not line.startswith("out_time_us="):
+        return None
+    value = line.partition("=")[2].strip()
     try:
-        return run_hidden(command, timeout=timeout)
-    except (OSError, subprocess.TimeoutExpired) as exc:
+        return int(value) / 1_000_000
+    except ValueError:
+        return None
+
+
+def run(
+    command: list[str],
+    timeout: float,
+    on_progress: Callable[[float], None] | None = None,
+    cancelled: Callable[[], bool] | None = None,
+) -> int:
+    """Run one ffmpeg pass, streaming its progress and honouring cancellation."""
+    from .spawn import popen_hidden
+
+    try:
+        process = popen_hidden(
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+        )
+    except OSError as exc:
         raise UsageError(tr("tp.failed", error=exc)) from exc
+
+    tail: list[str] = []
+    deadline = time.monotonic() + timeout
+    try:
+        assert process.stdout is not None
+        for line in process.stdout:
+            text = line.strip()
+            if text:
+                tail.append(text)
+                del tail[:-20]
+            seconds = _progress_seconds(text)
+            if seconds is not None and on_progress is not None:
+                on_progress(seconds)
+            if cancelled is not None and cancelled():
+                process.terminate()
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    process.wait(timeout=10)
+                process.kill()
+                raise TopazCancelled(tr("tp.cancelled"))
+            if time.monotonic() > deadline:
+                process.kill()
+                raise TopazTimeout(tr("tp.timeout", seconds=int(timeout)))
+        process.wait(timeout=30)
+    except subprocess.TimeoutExpired as exc:
+        process.kill()
+        raise TopazTimeout(tr("tp.timeout", seconds=int(timeout))) from exc
+    finally:
+        with contextlib.suppress(OSError):
+            if process.stdout is not None:
+                process.stdout.close()
+
+    if process.returncode != 0:
+        raise UsageError(
+            tr("tp.failed", error=tail[-1] if tail else f"exit code {process.returncode}")
+        )
+    return process.returncode
 
 
 def upscale(
@@ -497,48 +574,62 @@ def upscale(
     plan_value: Plan,
     codec: str,
     quality: str,
-    timeout: float = 3600.0,
+    timeout: float = 14400.0,
     gain_db: float = 0.0,
     logger=None,
+    on_progress: Callable[[int, float], None] | None = None,
+    cancelled: Callable[[], bool] | None = None,
 ) -> Path:
-    """Two passes: Topaz to a ProRes master, then the requested codec."""
+    """Two passes: Topaz to a ProRes master, then the requested codec.
+
+    *on_progress* receives (pass number, seconds of output produced), and
+    *cancelled* is polled on every progress line so a long pass can be stopped.
+    """
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_name(f"_{destination.stem}.mov")
+
+    def report(pass_number: int):
+        def handler(seconds: float) -> None:
+            if on_progress is not None:
+                on_progress(pass_number, seconds)
+
+        return handler
+
     first = build_first_pass(tools.ffmpeg, source, temporary, model, plan_value)
     if logger is not None:
         logger.info(tr("tp.pass", number=1, model=model, factor=plan_value.factor))
-    result = run(first, timeout)
-    if result.returncode != 0:
-        temporary.unlink(missing_ok=True)
-        raise UsageError(tr("tp.failed", error=_last_line(result)))
     try:
+        run(first, timeout, on_progress=report(1), cancelled=cancelled)
         second = build_second_pass(
             tools.ffmpeg, temporary, destination, codec, quality, gain_db=gain_db
         )
         if logger is not None:
             logger.info(tr("tp.pass", number=2, model=model, factor=plan_value.factor))
-        result = run(second, timeout)
-        if result.returncode != 0:
+        try:
+            run(second, timeout, on_progress=report(2), cancelled=cancelled)
+        except (TopazCancelled, TopazTimeout):
+            raise
+        except UsageError:
             fallback = system_ffmpeg()
             if fallback is None:
-                raise UsageError(tr("tp.failed", error=_last_line(result)))
+                raise
             if logger is not None:
                 logger.warning(tr("tp.software_fallback"))
-            result = run(
+            run(
                 build_second_pass(
-                    fallback, temporary, destination, codec, quality, software=True,
+                    fallback,
+                    temporary,
+                    destination,
+                    codec,
+                    quality,
+                    software=True,
                     gain_db=gain_db,
                 ),
                 timeout,
+                on_progress=report(2),
+                cancelled=cancelled,
             )
-            if result.returncode != 0:
-                raise UsageError(tr("tp.failed", error=_last_line(result)))
     finally:
         temporary.unlink(missing_ok=True)
     return Path(destination)
-
-
-def _last_line(result: subprocess.CompletedProcess) -> str:
-    lines = [line.strip() for line in (result.stderr or "").splitlines() if line.strip()]
-    return lines[-1] if lines else f"exit code {result.returncode}"

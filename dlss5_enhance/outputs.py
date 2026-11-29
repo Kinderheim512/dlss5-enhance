@@ -109,6 +109,4 @@ def classify(
         return "missing"
     if probe.is_new:
         return "new"
-    if target_node_id is not None and str(target_node_id) in {str(n) for n in cached_node_ids}:
-        return "cache"
     return "cache"

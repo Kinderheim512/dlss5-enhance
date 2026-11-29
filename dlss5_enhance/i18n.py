@@ -278,6 +278,18 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "{path} must contain a mapping at the top level.",
         "{path} doit contenir un mapping au premier niveau.",
     ),
+    "g.diagnostics_written": (
+        "Diagnostic archive written to {path}",
+        "Archive de diagnostic écrite dans {path}",
+    ),
+    "g.port_range": (
+        "comfy.port must be between 1 and 65535 (got {port}).",
+        "comfy.port doit être entre 1 et 65535 (reçu {port}).",
+    ),
+    "g.not_negative": (
+        "{key} cannot be negative.",
+        "{key} ne peut pas être négatif.",
+    ),
     "g.timeout_positive": (
         "processing.timeout must be greater than zero.",
         "processing.timeout doit être supérieur à zéro.",
@@ -605,6 +617,21 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "make-portable-topaz.cmd.",
     ),
     "tp.weights_ok_short": ("ready", "présents"),
+    "d.topaz": ("Topaz Video AI", "Topaz Video AI"),
+    "d.topaz_ok": ("{path}", "{path}"),
+    "d.topaz_model": ("Topaz model", "Modèle Topaz"),
+    "d.topaz_missing": (
+        "Topaz Video AI not found — run make-portable-topaz.cmd, or pass --topaz-path",
+        "Topaz Video AI introuvable — lancez make-portable-topaz.cmd, ou passez --topaz-path",
+    ),
+    "d.topaz_model_ok": (
+        "{model} — weights present",
+        "{model} — poids présents",
+    ),
+    "d.topaz_model_missing": (
+        "{model} — weights missing, run --fetch-models",
+        "{model} — poids absents, lancez --fetch-models",
+    ),
     "tp.list_line": (
         "{label} — {summary} | {scales} | weights: {state}",
         "{label} — {summary} | {scales} | poids : {state}",
@@ -614,6 +641,15 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "Modèle Topaz {model} : poids {state}.",
     ),
     "tp.failed": ("Topaz upscale failed: {error}", "L'upscale Topaz a échoué : {error}"),
+    "tp.cancelled": ("Topaz pass cancelled.", "Passe Topaz annulée."),
+    "j.stray_workers": (
+        "DLSS5 workers still running after the crash: {workers}",
+        "Workers DLSS5 encore actifs après le crash : {workers}",
+    ),
+    "tp.timeout": (
+        "Topaz pass exceeded {seconds} s: raise --topaz-timeout for a long clip.",
+        "La passe Topaz a dépassé {seconds} s : augmentez --topaz-timeout pour un clip long.",
+    ),
     "tp.licence_installed": (
         "Portable Topaz licence installed next to the installed Topaz Video AI.",
         "Licence Topaz portable installée à côté de Topaz Video AI installé.",
