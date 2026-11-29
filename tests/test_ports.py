@@ -1,6 +1,8 @@
 """Console hiding and the ComfyUI port fallback."""
 
 import logging
+import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,9 +19,14 @@ LOGGER.propagate = False
 
 
 class SpawnTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "creationflags is a Windows argument")
     def test_creation_flags_hide_the_window(self):
         options = spawn.hidden_kwargs()
         self.assertEqual(options["creationflags"], spawn.CREATE_NO_WINDOW)
+
+    @unittest.skipIf(os.name == "nt", "nothing to check off Windows")
+    def test_no_windows_flags_are_passed_elsewhere(self):
+        self.assertEqual(spawn.hidden_kwargs(), {})
 
     def test_startup_info_asks_for_a_hidden_window(self):
         options = spawn.hidden_kwargs()
@@ -30,7 +37,7 @@ class SpawnTests(unittest.TestCase):
         self.assertEqual(info.wShowWindow, spawn.SW_HIDE)
 
     def test_run_hidden_keeps_the_output(self):
-        result = spawn.run_hidden(["cmd", "/c", "echo hello"])
+        result = spawn.run_hidden([sys.executable, "-c", "print('hello')"])
         self.assertEqual(result.returncode, 0)
         self.assertIn("hello", result.stdout)
 
