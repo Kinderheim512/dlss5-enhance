@@ -8,6 +8,7 @@ from dlss5_enhance.doctor import (
     BROKEN,
     MISSING,
     OK,
+    WARN,
     Check,
     check_comfyui,
     check_disk,
@@ -94,7 +95,7 @@ class CheckTests(unittest.TestCase):
 
     def test_gpu_check_returns_a_status(self):
         result = doctor.check_gpu()
-        self.assertIn(result.status, (OK, MISSING, BROKEN))
+        self.assertIn(result.status, (OK, WARN, MISSING, BROKEN))
         self.assertTrue(result.detail)
 
     def test_run_checks_has_six_entries(self):
