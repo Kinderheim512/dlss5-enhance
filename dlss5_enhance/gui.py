@@ -236,6 +236,7 @@ class MediaTab:
     def _on_engine(self, _event=None) -> None:
         self.refresh_engine()
         self.app._save_state()
+        self.app._check_installation()
 
     def refresh_engine(self) -> None:
         if self.topaz_model_box is None:
@@ -1179,11 +1180,17 @@ class App:
             self.settings_locked.pack_forget()
 
     def _refresh_banner(self) -> None:
-        """The Topaz engine needs neither ComfyUI nor the DLSS5 node."""
+        """Show what this engine actually needs — never hide the GPU line."""
+        checks = self._checks
         if self._topaz_mode():
-            self.banner.pack_forget()
-            return
-        self._show_banner([check for check in self._checks if not check.ok])
+            checks = [
+                check
+                for check in checks
+                if check.key.startswith(("d.gpu", "d.topaz", "d.disk"))
+            ]
+        else:
+            checks = [check for check in checks if not check.key.startswith("d.topaz")]
+        self._show_banner([check for check in checks if not check.ok])
 
     def _show_banner(self, missing: list) -> None:
         if not missing:

@@ -598,6 +598,26 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "(the workflow's own values)",
         "(les valeurs du workflow)",
     ),
+    "gpu.needs_nvidia": (
+        "DLSS 5 needs an NVIDIA RTX 20-series or newer, and this machine reports "
+        "a {vendor} GPU. Switch the engine to Topaz Video AI, or run this on an "
+        "NVIDIA machine.",
+        "DLSS 5 exige une NVIDIA RTX 20 ou plus récente, et cette machine "
+        "rapporte un GPU {vendor}. Passez le moteur sur Topaz Video AI, ou "
+        "lancez ceci sur une machine NVIDIA.",
+    ),
+    "gpu.topaz_software": (
+        "No NVIDIA GPU: the Topaz engine will encode in software (slower).",
+        "Pas de GPU NVIDIA : le moteur Topaz encodera en logiciel (plus lent).",
+    ),
+    "tp.no_software_encoder": (
+        "No hardware encoder for {codec} on this GPU, and no software ffmpeg "
+        "found. Choose ProRes/MOV, or put an ffmpeg in ffmpeg\\bin next to the "
+        "program.",
+        "Aucun encodeur matériel pour {codec} sur ce GPU, et aucun ffmpeg "
+        "logiciel trouvé. Choisissez ProRes/MOV, ou placez un ffmpeg dans "
+        "ffmpeg\\bin à côté du programme.",
+    ),
     "tp.not_found": (
         "Topaz Video AI's ffmpeg was not found. Point at it with --topaz-path, "
         "or copy the portable engine with tools/make_portable_topaz.cmd.",
@@ -617,6 +637,37 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "make-portable-topaz.cmd.",
     ),
     "tp.weights_ok_short": ("ready", "présents"),
+    "d.status.warn": ("WARN", "ATTENTION"),
+    "d.ready_warnings": (
+        "Everything is ready, with warnings.",
+        "Tout est prêt, avec des avertissements.",
+    ),
+    "d.gpu_not_nvidia": (
+        "no NVIDIA GPU (detected: {vendor}) — DLSS 5 is unavailable, the Topaz "
+        "engine runs in software",
+        "pas de GPU NVIDIA (détecté : {vendor}) — DLSS 5 indisponible, le moteur "
+        "Topaz tourne en logiciel",
+    ),
+    "d.gpu_ok_unknown": (
+        "NVIDIA GPU (driver version unknown)",
+        "GPU NVIDIA (version de pilote inconnue)",
+    ),
+    "d.topaz_encoder": ("Topaz encoder", "Encodeur Topaz"),
+    "d.topaz_encoder_nvenc": ("hardware (NVENC)", "matériel (NVENC)"),
+    "d.topaz_encoder_software": (
+        "software via {path}",
+        "logiciel via {path}",
+    ),
+    "d.topaz_encoder_prores": (
+        "ProRes, software encoder",
+        "ProRes, encodeur logiciel",
+    ),
+    "d.topaz_encoder_none": (
+        "no hardware encoder and no software ffmpeg — choose ProRes/MOV, or add "
+        "an ffmpeg in ffmpeg\\bin",
+        "aucun encodeur matériel ni ffmpeg logiciel — choisissez ProRes/MOV, ou "
+        "ajoutez un ffmpeg dans ffmpeg\\bin",
+    ),
     "d.topaz": ("Topaz Video AI", "Topaz Video AI"),
     "d.topaz_ok": ("{path}", "{path}"),
     "d.topaz_model": ("Topaz model", "Modèle Topaz"),

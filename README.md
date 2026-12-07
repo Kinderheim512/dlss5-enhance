@@ -42,6 +42,23 @@ Topaz   · video  · 480x270 -> 960x540, no ComfyUI needed
 Pick the engine in the *Video* tab (**Engine**), or with `--engine dlss5|topaz`.
 DLSS 5 remains the default and is untouched by this choice.
 
+### What each engine needs, exactly
+
+| | DLSS 5 | Topaz on NVIDIA | Topaz on AMD / Intel |
+|---|---|---|---|
+| GPU | **NVIDIA RTX 20+ required** | any NVIDIA | any GPU |
+| Encoding | NVENC | NVENC | **software** (needs the bundled `ffmpeg\bin\ffmpeg.exe`) |
+| Without it | the run is refused with a clear message | — | only ProRes/MOV works |
+
+The app checks the GPU vendor at startup (`nvidia-smi`, then WMI). On a
+non-NVIDIA machine the DLSS 5 engine is refused **before** anything is
+submitted, and the Topaz engine switches to software encoding — slower, but it
+works. If neither NVENC nor a software ffmpeg is available, the message says to
+choose ProRes/MOV.
+
+`DLSS5_FORCE_SOFTWARE=1` forces the software path even on an NVIDIA machine,
+which is handy when a driver update breaks NVENC.
+
 ## What you need
 
 - **Windows** with an **NVIDIA RTX 20-series or newer** and a current driver.

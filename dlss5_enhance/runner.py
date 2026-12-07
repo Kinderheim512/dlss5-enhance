@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import os
 import threading
 import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import image_formats, staging, topaz
+from . import gpu, image_formats, staging, topaz
 from .app_paths import TOOL_ROOT
 from .comfy_client import ComfyClient, ComfyError
 from .comfy_server import ComfyServer, ServerHandle
@@ -75,6 +76,9 @@ from .workflow import (
     resolve_target,
 )
 
+#: Set to "1" to force software encoding even on an NVIDIA machine (support lever).
+FORCE_SOFTWARE_ENV = "DLSS5_FORCE_SOFTWARE"
+
 
 def av1_message(reason: str) -> str:
     return tr("j.av1_unavailable", reason=reason)
@@ -124,6 +128,8 @@ class Orchestrator:
     def run(self, sources: list[Path], folder_mode: bool) -> int:
         if self.config.processing.engine == "topaz":
             return self._run_topaz(sources)
+        if not gpu.is_nvidia():
+            raise UsageError(tr("gpu.needs_nvidia", vendor=gpu.detect()))
         self._validate_environment()
         handle: ServerHandle | None = None
         started_by_us = False
@@ -157,6 +163,9 @@ class Orchestrator:
         if self.mode == "image":
             raise UsageError(tr("tp.images_unsupported"))
         tools, model, scales = self._validate_topaz()
+        software = not gpu.is_nvidia() or os.environ.get(FORCE_SOFTWARE_ENV) == "1"
+        if software:
+            self.logger.warning(tr("gpu.topaz_software"))
         if self.preset is not None and self.preset.settings:
             self.logger.warning(
                 tr("tp.preset_settings_ignored", name=self.preset.name)
@@ -204,6 +213,8 @@ class Orchestrator:
                         index, total, source.name, info.duration
                     ),
                     cancelled=self.cancelled,
+                    force_software=software,
+                    app_root=TOOL_ROOT,
                 )
             except topaz.TopazCancelled:
                 self.sink.clear()
@@ -254,10 +265,13 @@ class Orchestrator:
 
         def render(pass_number: int, seconds: float) -> None:
             if duration:
-                ratio = min(1.0, seconds / duration)
+                # ffmpeg sometimes reports a negative or absurd out_time on the
+                # second pass: clamp instead of printing a 10^15 % progress bar.
+                seconds = max(0.0, min(seconds, duration))
+                ratio = seconds / duration
                 text = (
                     f"[{index}/{total}] {name}  pass {pass_number}/2  "
-                    f"{ratio * 100:5.1f}%  ETA {_clock(max(0.0, duration - seconds))}"
+                    f"{ratio * 100:5.1f}%  ETA {_clock(duration - seconds)}"
                 )
             else:
                 ratio = 0.0

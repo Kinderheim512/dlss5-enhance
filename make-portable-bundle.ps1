@@ -74,7 +74,7 @@ $excluded = foreach ($base in $appRoots) {
 robocopy $comfy $comfyDest /E /MT:16 /XD @excluded "$comfy\__pycache__" "$comfy\.git" /XF *.log /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed on ComfyUI" }
 
-Write-Host "=== 3/3 Topaz engine (when already copied) ==="
+Write-Host "=== 3/4 Topaz engine (when already copied) ==="
 $topaz = Join-Path $root "topaz"
 $topazDest = Join-Path $Destination "topaz"
 if (Test-Path (Join-Path $topaz "ffmpeg.exe")) {
@@ -82,6 +82,29 @@ if (Test-Path (Join-Path $topaz "ffmpeg.exe")) {
     if ($LASTEXITCODE -ge 8) { throw "robocopy failed on the Topaz engine" }
 } else {
     Write-Host "  no topaz\ folder: the bundle will use the installed Topaz, if any."
+}
+
+Write-Host "=== 4/4 software ffmpeg (machines without NVENC) ==="
+# The Topaz ffmpeg has no libx264/libx265: without this one, an AMD or Intel
+# machine can only encode ProRes. This is what makes the bundle usable there.
+$ffmpegBin = Join-Path $Destination "ffmpeg\bin"
+$ffmpegSrc = (Get-Command ffmpeg -ErrorAction SilentlyContinue).Source
+if ($ffmpegSrc) {
+    New-Item -ItemType Directory -Force -Path $ffmpegBin | Out-Null
+    Copy-Item $ffmpegSrc (Join-Path $ffmpegBin "ffmpeg.exe") -Force
+    $probeSrc = Join-Path (Split-Path $ffmpegSrc -Parent) "ffprobe.exe"
+    if (Test-Path $probeSrc) {
+        Copy-Item $probeSrc (Join-Path $ffmpegBin "ffprobe.exe") -Force
+    }
+    @(
+        "This ffmpeg is used for software encoding when the GPU has no NVENC.",
+        "It comes from the machine that built this bundle; ffmpeg is licensed",
+        "under the GPL/LGPL (see https://ffmpeg.org/legal.html).",
+        "Source build: https://www.gyan.dev/ffmpeg/builds/"
+    ) | Set-Content -Encoding UTF8 (Join-Path $Destination "ffmpeg\README.txt")
+    Write-Host "  copied $ffmpegSrc"
+} else {
+    Write-Host "  no ffmpeg on the PATH: AMD/Intel machines will only encode ProRes."
 }
 
 $size = (Get-ChildItem $Destination -Recurse -File -ErrorAction SilentlyContinue |

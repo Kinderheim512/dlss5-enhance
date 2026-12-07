@@ -17,9 +17,15 @@ from .settings_store import AppSettings, save_settings, store_path
 from .spawn import run_hidden
 
 OK = "ok"
+WARN = "warn"
 MISSING = "missing"
 BROKEN = "broken"
-STATUS_KEYS = {OK: "d.status.ok", MISSING: "d.status.missing", BROKEN: "d.status.broken"}
+STATUS_KEYS = {
+    OK: "d.status.ok",
+    WARN: "d.status.warn",
+    MISSING: "d.status.missing",
+    BROKEN: "d.status.broken",
+}
 MIN_FREE_GB = 6.0
 RUNTIME_FILES = installer.RUNTIME_FILES
 
@@ -32,22 +38,47 @@ class Check:
 
     @property
     def ok(self) -> bool:
-        return self.status == OK
+        return self.status in (OK, WARN)
+
+    @property
+    def warning(self) -> bool:
+        return self.status == WARN
 
 
 def check_gpu() -> Check:
+    """NVIDIA is required for DLSS 5; any GPU runs the Topaz engine."""
+    from . import gpu
+
+    vendor = gpu.detect()
+    if vendor != gpu.NVIDIA:
+        return Check("d.gpu", WARN, tr("d.gpu_not_nvidia", vendor=vendor))
     try:
         result = run_hidden(
             ["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader"],
             timeout=30,
         )
     except (OSError, subprocess.TimeoutExpired):
-        return Check("d.gpu", MISSING, tr("d.gpu_missing"))
+        return Check("d.gpu", OK, tr("d.gpu_ok_unknown"))
     line = (result.stdout or "").strip().splitlines()
     if result.returncode != 0 or not line:
-        return Check("d.gpu", MISSING, tr("d.gpu_missing"))
+        return Check("d.gpu", OK, tr("d.gpu_ok_unknown"))
     name, _, driver = line[0].partition(",")
     return Check("d.gpu", OK, tr("d.gpu_ok", name=name.strip(), driver=driver.strip()))
+
+
+def check_topaz_encoder(config: Config) -> Check:
+    """Hardware encoding needs NVIDIA; otherwise a software ffmpeg is required."""
+    from . import gpu, topaz
+
+    codec = str(config.processing.codec or "").lower()
+    if "prores" in codec:
+        return Check("d.topaz_encoder", OK, tr("d.topaz_encoder_prores"))
+    if gpu.detect() == gpu.NVIDIA:
+        return Check("d.topaz_encoder", OK, tr("d.topaz_encoder_nvenc"))
+    found = topaz.system_ffmpeg(TOOL_ROOT)
+    if found is None:
+        return Check("d.topaz_encoder", MISSING, tr("d.topaz_encoder_none"))
+    return Check("d.topaz_encoder", OK, tr("d.topaz_encoder_software", path=found))
 
 
 def check_comfyui(config: Config) -> Check:
@@ -131,6 +162,7 @@ def run_checks(config: Config) -> list[Check]:
             check_gpu(),
             check_topaz(config),
             check_topaz_model(config),
+            check_topaz_encoder(config),
             check_disk(config),
         ]
     return [
@@ -152,7 +184,13 @@ def report_lines(config: Config) -> list[str]:
         detail = f" — {check.detail}" if check.detail else ""
         lines.append(tr("d.line", status=status, label=tr(check.key), detail=detail))
     ready = all(check.ok for check in checks)
-    lines.append(tr("d.ready") if ready else tr("d.not_ready"))
+    warnings = any(check.warning for check in checks)
+    if not ready:
+        lines.append(tr("d.not_ready"))
+    elif warnings:
+        lines.append(tr("d.ready_warnings"))
+    else:
+        lines.append(tr("d.ready"))
     return lines
 
 
@@ -161,7 +199,7 @@ def report(config: Config, sink) -> int:
     lines = report_lines(config)
     for line in lines:
         sink.line(line)
-    return 0 if lines and lines[-1] == tr("d.ready") else 1
+    return 1 if lines and lines[-1] == tr("d.not_ready") else 0
 
 
 def _ask(question: str) -> bool:

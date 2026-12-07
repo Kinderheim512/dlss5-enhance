@@ -3,6 +3,32 @@
 All notable changes to this project are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.5.1] - 2026-12-07
+
+### Added
+
+- **GPU vendor detection** (`nvidia-smi`, then WMI). The app now knows whether it
+  is on an NVIDIA machine, and says so instead of failing later.
+- **`--doctor` reports the encoder** the Topaz engine will use: NVENC, ProRes, or
+  a software ffmpeg.
+- The portable bundle ships a **software ffmpeg** in `ffmpeg\bin\`, which is what
+  makes it usable on AMD and Intel machines.
+- `DLSS5_FORCE_SOFTWARE=1` forces software encoding even on an NVIDIA card.
+
+### Fixed
+
+- **A non-NVIDIA machine no longer fails with a raw ffmpeg error.** The DLSS 5
+  engine is refused before anything is submitted, with a message naming the
+  detected vendor; the Topaz engine switches to software encoding.
+- **The Topaz second pass no longer dies on AMD/Intel.** It used to require
+  NVENC, and the software fallback looked for `ffmpeg` on the PATH only — which
+  the portable package never provided. It now looks in `<app>\ffmpeg\bin` first,
+  and when nothing is available it says to choose ProRes/MOV.
+- The GUI no longer hides the whole installation banner in Topaz mode: the GPU
+  line stays visible, and a warning no longer blocks the app.
+- The Topaz progress bar could print a negative 10^15 % when ffmpeg reported an
+  out-of-range timestamp; it is now clamped.
+
 ## [1.5.0] - 2026-11-29
 
 ### Added
@@ -278,6 +304,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - `dlss5-enhance.spec` and `build_exe.cmd` to build a single-file executable
   with PyInstaller.
 
+[1.5.1]: ../../releases/tag/v1.5.1
 [1.5.0]: ../../releases/tag/v1.5.0
 [1.4.2]: ../../releases/tag/v1.4.2
 [1.4.1]: ../../releases/tag/v1.4.1

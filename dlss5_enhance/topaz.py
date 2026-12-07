@@ -491,7 +491,20 @@ def output_path(source: Path, output_dir: Path, container: str) -> Path:
     return target
 
 
-def system_ffmpeg() -> Path | None:
+def system_ffmpeg(app_root: Path | None = None) -> Path | None:
+    """A software ffmpeg (libx264/libx265), bundled first then on the PATH.
+
+    The Topaz ffmpeg has no libx264: on a machine without NVENC this is the only
+    way to encode anything other than ProRes.
+    """
+    if app_root is not None:
+        root = Path(app_root)
+        for candidate in (
+            root / "ffmpeg" / "bin" / FFMPEG_NAME,
+            root / "ffmpeg" / FFMPEG_NAME,
+        ):
+            if candidate.is_file():
+                return candidate
     found = shutil.which("ffmpeg")
     return Path(found) if found else None
 
@@ -579,11 +592,16 @@ def upscale(
     logger=None,
     on_progress: Callable[[int, float], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
+    force_software: bool = False,
+    app_root: Path | None = None,
 ) -> Path:
     """Two passes: Topaz to a ProRes master, then the requested codec.
 
     *on_progress* receives (pass number, seconds of output produced), and
     *cancelled* is polled on every progress line so a long pass can be stopped.
+    *force_software* skips the hardware encoder entirely: that is what a machine
+    without NVENC needs, and it fails early with a clear message when no
+    software ffmpeg is available either.
     """
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -601,6 +619,28 @@ def upscale(
         logger.info(tr("tp.pass", number=1, model=model, factor=plan_value.factor))
     try:
         run(first, timeout, on_progress=report(1), cancelled=cancelled)
+        if force_software and codec != "ProRes Proxy":
+            software = system_ffmpeg(app_root)
+            if software is None:
+                raise UsageError(tr("tp.no_software_encoder", codec=codec))
+            if logger is not None:
+                logger.info(tr("tp.pass", number=2, model=model, factor=plan_value.factor))
+                logger.warning(tr("tp.software_fallback"))
+            run(
+                build_second_pass(
+                    software,
+                    temporary,
+                    destination,
+                    codec,
+                    quality,
+                    software=True,
+                    gain_db=gain_db,
+                ),
+                timeout,
+                on_progress=report(2),
+                cancelled=cancelled,
+            )
+            return destination
         second = build_second_pass(
             tools.ffmpeg, temporary, destination, codec, quality, gain_db=gain_db
         )
@@ -611,9 +651,11 @@ def upscale(
         except (TopazCancelled, TopazTimeout):
             raise
         except UsageError:
-            fallback = system_ffmpeg()
+            fallback = system_ffmpeg(app_root)
             if fallback is None:
-                raise
+                raise UsageError(
+                    tr("tp.no_software_encoder", codec=codec)
+                ) from None
             if logger is not None:
                 logger.warning(tr("tp.software_fallback"))
             run(

@@ -1,14 +1,28 @@
-# dlss5-enhance 1.5.0
+# dlss5-enhance 1.5.1
 
 Upscale and enhance your videos and images on your own machine — with **NVIDIA
 DLSS 5** through ComfyUI, or with **Topaz Video AI** locally, without ComfyUI.
 
 ## Download
 
-- `DLSS5-Enhance-1.5.0.zip` — unzip it anywhere and run `DLSS5-Enhance.exe`.
+- `DLSS5-Enhance-1.5.1.zip` — unzip it anywhere and run `DLSS5-Enhance.exe`.
   This is the recommended download: the folder is portable, `config.yaml` and the
   example workflows are included.
 - `DLSS5-Enhance.exe` — the bare executable, if you already have the rest.
+
+## What's new in 1.5.1
+
+- **It now works on a machine without an NVIDIA GPU.** The Topaz engine used to
+  fail at the second pass with a raw ffmpeg error, because it required NVENC and
+  the portable package shipped no software encoder. The bundle now includes
+  `ffmpeg\bin\ffmpeg.exe`, and the Topaz engine falls back to it automatically.
+- **The GPU is detected and reported.** DLSS 5 on a non-NVIDIA machine is refused
+  before anything is submitted, with a message naming the detected vendor instead
+  of a crash later; `--doctor` says which encoder will be used.
+- **ProRes/MOV always works**, on any GPU, with no extra download — the message
+  says so when nothing else is available.
+- The Topaz progress bar no longer prints an absurd negative percentage, and the
+  GPU warning stays visible in the interface.
 
 ## What's new in 1.5.0
 
